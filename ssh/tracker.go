@@ -11,12 +11,14 @@ type ConnectionTracker struct {
 	mu              sync.Mutex
 	forwardingPorts map[string][]int
 	activeConns     map[string]ssh.Conn
+	activeSessions  []ssh.Channel
 }
 
 func NewConnectionTracker() *ConnectionTracker {
 	return &ConnectionTracker{
 		forwardingPorts: make(map[string][]int),
 		activeConns:     make(map[string]ssh.Conn),
+		activeSessions:  []ssh.Channel{},
 	}
 }
 
@@ -58,6 +60,31 @@ func (t *ConnectionTracker) RemoveForwardingPort(username string, port int) {
 	}
 	if len(t.forwardingPorts[username]) == 0 {
 		delete(t.forwardingPorts, username)
+	}
+}
+
+func (t *ConnectionTracker) RegisterSession(ch ssh.Channel) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.activeSessions = append(t.activeSessions, ch)
+}
+
+func (t *ConnectionTracker) UnregisterSession(ch ssh.Channel) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i, session := range t.activeSessions {
+		if session == ch {
+			t.activeSessions = append(t.activeSessions[:i], t.activeSessions[i+1:]...)
+			break
+		}
+	}
+}
+
+func (t *ConnectionTracker) Broadcast(msg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, ch := range t.activeSessions {
+		ch.Write([]byte(msg))
 	}
 }
 

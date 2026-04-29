@@ -35,6 +35,11 @@ func main() {
 	}
 	defer db.Close()
 
+	if err := MCManager.Start(serverPath, cfg); err != nil {
+		slog.Error("Failed to start Minecraft server", "error", err)
+		os.Exit(1)
+	}
+
 	logger := slog.With("module", "server")
 
 	port := cfg.Port
@@ -239,6 +244,16 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
+
+				tracker.RegisterSession(ch)
+				defer tracker.UnregisterSession(ch)
+
+				if MCManager.IsRunning() {
+					ch.Write([]byte(fmt.Sprintf("Minecraft server is UP (Uptime: %s)\n", MCManager.GetUptime())))
+				} else {
+					ch.Write([]byte("Minecraft server is CLOSED\n"))
+				}
+
 				io.Copy(io.Discard, ch)
 				return
 			}

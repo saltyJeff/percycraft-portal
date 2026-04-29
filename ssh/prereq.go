@@ -26,6 +26,14 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 	}
 	logger.Info("Configuration successfully loaded and validated")
 
+	// Check for minecraft.jar
+	mcJarPath := filepath.Join(serverPath, "minecraft.jar")
+	logger.Info("Checking for minecraft.jar", "path", mcJarPath)
+	if _, err := os.Stat(mcJarPath); os.IsNotExist(err) {
+		return nil, nil, fmt.Errorf("minecraft.jar not found in server directory: %s", mcJarPath)
+	}
+	logger.Info("minecraft.jar confirmed")
+
 	// 2. Check for Java accessible through java-path or PATH env var.
 	javaPath := cfg.JavaPath
 	if javaPath == "" {
