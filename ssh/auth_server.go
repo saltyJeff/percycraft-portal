@@ -16,8 +16,6 @@ func StartAuthServer() {
 			for _, stat := range stats {
 				if len(stat.Ports) > 0 {
 					resp[stat.Username] = stat.Ports[0]
-				} else {
-					resp[stat.Username] = 0
 				}
 			}
 			w.Header().Set("Content-Type", "application/json")
