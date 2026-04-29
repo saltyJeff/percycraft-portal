@@ -1,7 +1,6 @@
 package main
 
 import (
-
 	"flag"
 	"fmt"
 	"io"
@@ -33,7 +32,6 @@ func main() {
 	}
 	defer db.Close()
 
-
 	port := cfg.Port
 	adminUser := cfg.AdminUser
 	adminPasswordHash := cfg.AdminPassword
@@ -48,8 +46,6 @@ func main() {
 	if !filepath.IsAbs(pubKeyPath) {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
 	}
-
-
 
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
@@ -206,5 +202,3 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 		}
 	}
 }
-
-
