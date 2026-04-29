@@ -11,7 +11,7 @@ from test_helper import (
 )
 
 
-class TestAuthAPI(unittest.TestCase):
+class TestHTTPAPI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.test_dir = os.path.abspath(os.path.dirname(__file__))
@@ -22,7 +22,7 @@ class TestAuthAPI(unittest.TestCase):
         if not wait_for_port(25576):
             kill_proc_tree(cls.server_proc)
             cls.dummy_s.close()
-            raise RuntimeError("HTTP Auth server failed to start on port 25576")
+            raise RuntimeError("HTTP server failed to start on port 25576")
 
     @classmethod
     def tearDownClass(cls):

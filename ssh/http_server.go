@@ -7,8 +7,8 @@ import (
 	"net/http"
 )
 
-// StartAuthServer starts the unencrypted HTTP server on AUTH_PORT.
-func StartAuthServer() {
+// StartHTTPServer starts the HTTP server on HTTP_PORT.
+func StartHTTPServer() {
 	go func() {
 		http.HandleFunc("/minecraft-tunnels", func(w http.ResponseWriter, r *http.Request) {
 			stats := tracker.GetUserStats()
@@ -22,8 +22,8 @@ func StartAuthServer() {
 			json.NewEncoder(w).Encode(resp)
 		})
 
-		slog.Info("HTTP Auth server listening", "port", AUTH_PORT)
-		addr := fmt.Sprintf(":%d", AUTH_PORT)
+		slog.Info("HTTP server listening", "port", HTTP_PORT)
+		addr := fmt.Sprintf(":%d", HTTP_PORT)
 		if err := http.ListenAndServe(addr, nil); err != nil {
 			slog.Error("HTTP server failed", "error", err)
 		}

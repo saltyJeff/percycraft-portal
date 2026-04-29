@@ -8,13 +8,13 @@ graph TD;
     mcclient <--connects via -L proxy--> ssh_proxy
         subgraph ssh [SSH Server]
             ssh_proxy["SSH Proxy"]
-            auth["Auth Endpoint"]
+            http["HTTP API"]
             jar["Server JAR"]
             plugin["Auth Plugin"]
             ssh_proxy --TUI to manage jar-->jar
-            ssh_proxy --provides logged in user info -->auth
+            ssh_proxy --provides tunnel info -->http
             jar --loads plugin --> plugin
-            plugin --retrieves authenticated users--> auth
+            plugin --queries active tunnels--> http
     end
 ```
 

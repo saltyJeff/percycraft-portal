@@ -52,7 +52,7 @@ func main() {
 		os.Exit(0)
 	}()
 
-	StartAuthServer()
+	StartHTTPServer()
 
 	logger := slog.With("module", "server")
 
@@ -184,7 +184,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 					continue
 				}
 
-				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == AUTH_PORT) {
+				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == HTTP_PORT) {
 					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
