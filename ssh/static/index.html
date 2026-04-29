@@ -1,7 +1,805 @@
-<html data-webdav-url="/webdav/">
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>PercyCraft WebDAV Client</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.3/ace.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.7);
+            --text-color: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --border: rgba(255, 255, 255, 0.1);
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+            --success: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            margin: 0;
+            padding: 40px 20px;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: var(--text-color);
+            min-height: 100vh;
+        }
+
+        h2 {
+            font-weight: 600;
+            font-size: 2.2rem;
+            margin-bottom: 30px;
+            text-align: center;
+            background: -webkit-linear-gradient(45deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.02em;
+        }
+
+        #main-view, #editor-view {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding: 15px 20px;
+            background: rgba(0,0,0,0.25);
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .path-display {
+            font-size: 1.1rem;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .path-display b {
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .actions-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            font-size: 0.9rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        button:hover {
+            background: var(--accent-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 8px -1px rgba(0, 0, 0, 0.15), 0 3px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.btn-delete {
+            background: transparent;
+            border: 1px solid var(--danger);
+            color: var(--danger);
+            box-shadow: none;
+        }
+        
+        button.btn-delete:hover {
+            background: var(--danger);
+            color: white;
+            box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);
+        }
+        
+        .upload-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+        
+        .upload-wrapper input[type=file] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+            height: 100%;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 14px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background: rgba(0, 0, 0, 0.2);
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        
+        th:hover {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        th:first-child { border-top-left-radius: 12px; }
+        th:last-child { border-top-right-radius: 12px; }
+
+        tbody tr {
+            transition: background 0.2s ease, transform 0.1s ease;
+        }
+
+        tbody tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        a {
+            color: #93c5fd;
+            text-decoration: none;
+            transition: color 0.2s;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        a:hover {
+            color: #bfdbfe;
+            text-decoration: underline;
+        }
+
+        .sortable {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .sortable:hover {
+            color: #e2e8f0;
+        }
+
+        .sort-icon {
+            font-size: 0.8rem;
+            color: var(--accent);
+            font-weight: bold;
+        }
+
+        .resizer {
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            resize: horizontal;
+            min-width: 50px;
+        }
+        
+        /* Editor styling */
+        #editor {
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border) !important;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.2);
+        }
+        
+        .editor-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .editor-header h3 {
+            margin: 0;
+            font-weight: 500;
+            color: #e2e8f0;
+        }
+    </style>
+</head>
 
 <body>
-    <script type="text/javascript" src="webdav.js"></script>
+
+    <h2>PercyCraft WebDAV</h2>
+
+    <div id="main-view">
+        <div class="controls">
+            <div class="path-display">
+                <b>Path:</b> <span id="current-path">/</span>
+            </div>
+            <div class="actions-group">
+                <button id="btn-refresh">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Refresh
+                </button>
+                <div class="upload-wrapper">
+                    <button>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        Upload
+                    </button>
+                    <input type="file" id="file-upload">
+                </div>
+            </div>
+        </div>
+
+        <table id="file-table">
+            <thead>
+                <tr id="table-header"></tr>
+            </thead>
+            <tbody id="file-list">
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 40px;">Loading contents...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div id="editor-view" style="display: none;">
+        <div class="editor-header">
+            <h3 id="editor-legend">Editing File</h3>
+            <div class="actions-group">
+                <button id="btn-save" style="background: var(--success);">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    Save
+                </button>
+                <button id="btn-cancel" style="background: transparent; border: 1px solid var(--border);">Cancel</button>
+            </div>
+        </div>
+        <div id="editor" style="height: 600px; width: 100%;"></div>
+    </div>
+
+    <script>
+        const WEBDAV_BASE = '/webdav';
+        let currentPath = '/';
+        let editingHref = null;
+        let aceEditor = null;
+        let currentItems = [];
+
+        // Sorting state
+        let sortField = 'name';
+        let sortOrder = 'asc';
+
+        let columns = [
+            { id: 'name', label: 'Name', width: '300px', sortable: true },
+            { id: 'size', label: 'Size', width: '100px', sortable: true },
+            { id: 'lastMod', label: 'Last Modified', width: '180px', sortable: true },
+            { id: 'actions', label: 'Actions', width: '250px', sortable: false }
+        ];
+
+        let draggedColIdx = null;
+
+        $(function () {
+            aceEditor = ace.edit("editor");
+            aceEditor.setTheme("ace/theme/twilight");
+            
+            setupEventBindings();
+            handleUrlState();
+        });
+
+        // --- Event Delegation & Binding ---
+        function setupEventBindings() {
+            $(window).on('popstate', handleUrlState);
+
+            $('#btn-refresh').on('click', () => loadDir(true));
+            $('#file-upload').on('change', uploadFile);
+            $('#btn-save').on('click', saveFile);
+            $('#btn-cancel').on('click', () => closeEditor(true));
+
+            $('#table-header').on('click', '.sortable', function() {
+                const field = $(this).data('sort');
+                if (sortField === field) {
+                    sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
+                } else {
+                    sortField = field;
+                    sortOrder = 'asc';
+                }
+                sortItems();
+                renderTable();
+            });
+
+            const $fileList = $('#file-list');
+
+            $fileList.on('click', '.nav-up', function (e) {
+                e.preventDefault();
+                navigateUp();
+            });
+
+            $fileList.on('click', '.nav-down', function (e) {
+                e.preventDefault();
+                navigateDown($(this).data('folder'));
+            });
+
+            $fileList.on('click', '.file-link', function (e) {
+                e.preventDefault();
+                const isLikelyText = $(this).data('istext');
+                const href = $(this).data('href');
+                const name = $(this).data('name');
+                isLikelyText ? openEditor(href, name) : triggerDownload(href, name);
+            });
+
+            $fileList.on('click', '.btn-download', function () {
+                triggerDownload($(this).data('href'), $(this).data('name'));
+            });
+
+            $fileList.on('click', '.btn-edit', function () {
+                openEditor($(this).data('href'), $(this).data('name'));
+            });
+
+            $fileList.on('click', '.btn-delete', function () {
+                deleteItem($(this).data('href'));
+            });
+        }
+
+        // --- Routing ---
+        function handleUrlState() {
+            const path = window.location.pathname === '/' ? '/' : window.location.pathname;
+            const hash = window.location.hash;
+
+            if (hash === '#edit') {
+                const parts = path.split('/');
+                const filename = parts.pop();
+                currentPath = parts.join('/') + '/';
+                loadDir(false).then(() => {
+                    openEditor(WEBDAV_BASE + path, decodeURIComponent(filename), false);
+                });
+            } else {
+                currentPath = path.endsWith('/') ? path : path + '/';
+                closeEditor(false);
+                loadDir(false);
+            }
+        }
+
+        // --- Core WebDAV ---
+        function loadDir(pushState = true) {
+            currentPath = sanitizePath(currentPath);
+            $('#current-path').text(decodeURIComponent(currentPath));
+
+            if (pushState && window.location.pathname !== currentPath) {
+                history.pushState(null, '', currentPath);
+            }
+
+            const url = sanitizePath(WEBDAV_BASE + currentPath);
+            
+            $('#file-list').html(`<tr><td colspan="${columns.length}" style="text-align:center; padding: 40px; color: var(--text-muted);">Loading contents...</td></tr>`);
+
+            return $.ajax({
+                url: url,
+                method: 'PROPFIND',
+                headers: { 'Depth': '1' },
+                dataType: 'text'
+            }).then(xmlText => {
+                currentItems = parseWebDAVXML(xmlText, url);
+                sortItems();
+                renderTable();
+            }).catch(err => {
+                console.error(err);
+                $('#file-list').html(`<tr><td colspan="${columns.length}" style="text-align:center; padding: 40px; color: var(--danger);">Error loading directory.</td></tr>`);
+            });
+        }
+
+        function uploadFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const url = sanitizePath(WEBDAV_BASE + currentPath + encodeURIComponent(file.name));
+
+            $.ajax({
+                url: url,
+                method: 'PUT',
+                data: file,
+                processData: false,
+                contentType: false
+            }).then(() => {
+                loadDir(false);
+            }).catch(() => {
+                alert('Upload failed.');
+            });
+
+            $(this).val('');
+        }
+
+        function deleteItem(href) {
+            if (!confirm(`Delete ${decodeURIComponent(href.split('/').pop())}?`)) return;
+
+            $.ajax({
+                url: href,
+                method: 'DELETE'
+            }).then(() => {
+                loadDir(false);
+            }).catch(() => {
+                alert('Delete failed.');
+            });
+        }
+
+        // --- Editor ---
+        function openEditor(href, filename, pushState = true) {
+            $.ajax({
+                url: href,
+                method: 'GET',
+                xhrFields: {
+                    responseType: 'arraybuffer'
+                }
+            }).then(buffer => {
+                const uint8Array = new Uint8Array(buffer);
+
+                const isBinary = uint8Array.subarray(0, 4096).includes(0);
+
+                if (isBinary) {
+                    const downloadAnyway = confirm("This file appears to be a binary file. Opening it in the text editor may corrupt it. Would you like to download it instead?");
+                    if (downloadAnyway) {
+                        triggerDownload(href, filename);
+                    }
+                    return;
+                }
+
+                const decoder = new TextDecoder('utf-8');
+                const text = decoder.decode(uint8Array);
+
+                const ext = filename.split('.').pop().toLowerCase();
+                let mode = "ace/mode/text";
+                if (['js', 'json', 'html', 'css', 'xml', 'yaml', 'yml', 'sh', 'properties', 'py', 'php', 'rb', 'java', 'c', 'cpp', 'go'].includes(ext)) {
+                    mode = `ace/mode/${ext === 'yml' ? 'yaml' : ext}`;
+                }
+
+                aceEditor.session.setMode(mode);
+                aceEditor.setValue(text, -1);
+
+                editingHref = href;
+                $('#editor-legend').text(`Editing: ${filename}`);
+                $('#main-view').hide();
+                $('#editor-view').show();
+
+                if (pushState) {
+                    history.pushState(null, '', sanitizePath(currentPath + encodeURIComponent(filename)) + '#edit');
+                }
+            }).catch(() => {
+                alert('Failed to open file.');
+            });
+        }
+
+        function saveFile() {
+            if (!editingHref) return;
+
+            $.ajax({
+                url: editingHref,
+                method: 'PUT',
+                data: aceEditor.getValue(),
+                contentType: 'text/plain; charset=utf-8'
+            }).then(() => {
+                alert('Saved successfully!');
+                closeEditor(true);
+            }).catch(() => {
+                alert('Save failed.');
+            });
+        }
+
+        function closeEditor(pushState = true) {
+            editingHref = null;
+            $('#editor-view').hide();
+            $('#main-view').show();
+
+            if (pushState && window.location.pathname !== currentPath) {
+                history.pushState(null, '', currentPath);
+            }
+        }
+
+        // --- Parsing & Utilities ---
+        function formatBytes(bytes, decimals = 1) {
+            if (!+bytes) return '0 B';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+        }
+
+        function findXmlNodes($parent, localName) {
+            return $parent.find('*').filter(function () {
+                return this.localName === localName || this.nodeName.split(':').pop().toLowerCase() === localName;
+            });
+        }
+
+        function parseWebDAVXML(xmlStr, requestUrl) {
+            const xmlDoc = $.parseXML(xmlStr);
+            const $xml = $(xmlDoc);
+            const responses = findXmlNodes($xml, 'response');
+            const items = [];
+            const reqPathNormalized = requestUrl.replace(/\/$/, "");
+
+            responses.each(function () {
+                const $resp = $(this);
+                const $hrefNode = findXmlNodes($resp, 'href').first();
+                if (!$hrefNode.length) return;
+
+                let href = $hrefNode.text();
+                if (href.startsWith('http')) {
+                    href = new URL(href).pathname;
+                }
+
+                const decodedHref = decodeURIComponent(href);
+                const decodedHrefNormalized = decodedHref.replace(/\/$/, "");
+
+                if (decodedHrefNormalized === reqPathNormalized) return;
+
+                const isCol = findXmlNodes($resp, 'collection').length > 0;
+
+                let size = '';
+                let rawSize = 0;
+                const $lenNode = findXmlNodes($resp, 'getcontentlength').first();
+                if ($lenNode.length && !isCol) {
+                    rawSize = parseInt($lenNode.text(), 10);
+                    size = formatBytes(rawSize);
+                }
+
+                let lastMod = '';
+                let rawTime = 0;
+                const $modNode = findXmlNodes($resp, 'getlastmodified').first();
+                if ($modNode.length) {
+                    const d = new Date($modNode.text());
+                    lastMod = d.toLocaleString();
+                    rawTime = d.getTime();
+                }
+
+                const $typeNode = findXmlNodes($resp, 'getcontenttype').first();
+                const mime = $typeNode.length ? $typeNode.text().toLowerCase() : '';
+                const name = decodedHrefNormalized.split('/').pop();
+
+                const textExtensions = /\.(txt|md|html|htm|css|js|json|xml|csv|log|yml|yaml|properties|ini|sh|bat|conf|php|py|rb|java|c|cpp|h|hpp|cs|go|rs|ts|jsx|tsx|env)$/i;
+                const textMimeTypes = ['application/json', 'application/javascript', 'application/xml', 'application/xhtml+xml', 'application/x-sh', 'application/x-yaml', 'application/x-httpd-php'];
+
+                const isLikelyText = !isCol && (
+                    mime.startsWith('text/') ||
+                    textMimeTypes.includes(mime) ||
+                    textExtensions.test(name) ||
+                    (!mime && !name.includes('.'))
+                );
+
+                items.push({ name, href, isCol, size, rawSize, lastMod, rawTime, mime, isLikelyText });
+            });
+
+            return items;
+        }
+
+        function sortItems() {
+            currentItems.sort((a, b) => {
+                if (a.isCol !== b.isCol) return a.isCol ? -1 : 1;
+                
+                let valA, valB;
+                if (sortField === 'name') {
+                    valA = a.name.toLowerCase();
+                    valB = b.name.toLowerCase();
+                } else if (sortField === 'size') {
+                    valA = a.rawSize;
+                    valB = b.rawSize;
+                } else if (sortField === 'lastMod') {
+                    valA = a.rawTime;
+                    valB = b.rawTime;
+                }
+                
+                if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
+                if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
+
+        // --- Navigation and Presentation ---
+        function navigateDown(folder) {
+            currentPath += encodeURIComponent(folder) + '/';
+            loadDir(true);
+        }
+
+        function navigateUp() {
+            if (currentPath === '/') return;
+            const parts = currentPath.split('/').filter(Boolean);
+            parts.pop();
+            currentPath = '/' + parts.join('/') + (parts.length > 0 ? '/' : '');
+            loadDir(true);
+        }
+
+        function triggerDownload(href, filename) {
+            history.pushState(null, '', sanitizePath(currentPath + encodeURIComponent(filename)) + '#download');
+
+            const $a = $('<a>')
+                .attr('href', href)
+                .attr('download', filename)
+                .appendTo('body');
+
+            $a[0].click();
+            $a.remove();
+        }
+
+        function sanitizePath(path) {
+            return path.replace(/\/{2,}/g, '/');
+        }
+
+        // --- Table Drag, Drop, and Rendering ---
+        function renderTable() {
+            const $trHead = $('#table-header').empty();
+
+            columns.forEach((col, idx) => {
+                const $th = $('<th>')
+                    .prop('draggable', true)
+                    .on('dragstart', (e) => {
+                        draggedColIdx = idx;
+                        e.originalEvent.dataTransfer.effectAllowed = 'move';
+                    })
+                    .on('dragover', (e) => {
+                        e.preventDefault();
+                        e.originalEvent.dataTransfer.dropEffect = 'move';
+                    })
+                    .on('drop', (e) => {
+                        e.preventDefault();
+                        if (draggedColIdx === null || draggedColIdx === idx) return;
+                        const movedCol = columns.splice(draggedColIdx, 1)[0];
+                        columns.splice(idx, 0, movedCol);
+                        renderTable();
+                    });
+                
+                let contentHtml = `<div class="resizer" style="width: ${col.width};">`;
+                if (col.sortable) {
+                    let iconHtml = '';
+                    if (sortField === col.id) {
+                        iconHtml = `<span class="sort-icon">${sortOrder === 'asc' ? '↑' : '↓'}</span>`;
+                    }
+                    contentHtml += `<div class="sortable" data-sort="${col.id}"><span>${col.label}</span>${iconHtml}</div>`;
+                } else {
+                    contentHtml += `<span>${col.label}</span>`;
+                }
+                contentHtml += `</div>`;
+                
+                $th.html(contentHtml);
+                $trHead.append($th);
+            });
+
+            const $tbody = $('#file-list').empty();
+
+            if (currentPath !== '/') {
+                const $tr = $('<tr>');
+                columns.forEach(col => {
+                    const $td = $('<td>');
+                    if (col.id === 'name') {
+                        const $link = $('<a>')
+                            .attr('href', '#')
+                            .addClass('nav-up')
+                            .html(`
+                                <svg width="20" height="20" fill="none" stroke="#94a3b8" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+                                <b>..</b>
+                            `);
+                        $td.append($link);
+                    }
+                    $tr.append($td);
+                });
+                $tbody.append($tr);
+            }
+
+            if (currentItems.length === 0 && currentPath === '/') {
+                $tbody.append(`<tr><td colspan="${columns.length}" style="text-align:center; padding: 30px; color: var(--text-muted);">Directory is empty</td></tr>`);
+                return;
+            }
+
+            currentItems.forEach(item => {
+                const $tr = $('<tr>');
+
+                columns.forEach(col => {
+                    const $td = $('<td>');
+
+                    if (col.id === 'name') {
+                        const $link = $('<a>').attr('href', item.href);
+
+                        if (item.isCol) {
+                            $link.addClass('nav-down')
+                                .data('folder', item.name)
+                                .html(`
+                                    <svg width="20" height="20" fill="none" stroke="#60a5fa" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+                                    <b>${$('<div>').text(item.name).html()}</b>
+                                `);
+                        } else {
+                            let iconSvg = '<svg width="20" height="20" fill="none" stroke="#94a3b8" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>';
+                            $link.addClass('file-link')
+                                .data('href', item.href)
+                                .data('name', item.name)
+                                .data('istext', item.isLikelyText)
+                                .html(`${iconSvg} ${$('<div>').text(item.name).html()}`);
+                        }
+                        $td.append($link);
+                    }
+                    else if (col.id === 'size') {
+                        $td.css('color', 'var(--text-muted)').text(item.size);
+                    }
+                    else if (col.id === 'lastMod') {
+                        $td.css('color', 'var(--text-muted)').text(item.lastMod);
+                    }
+                    else if (col.id === 'actions') {
+                        const $actionGroup = $('<div>').addClass('actions-group');
+                        
+                        if (!item.isCol) {
+                            $('<button>')
+                                .html('<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg> <span style="margin-left:4px">DL</span>')
+                                .attr('title', 'Download')
+                                .addClass('btn-download')
+                                .data('href', item.href)
+                                .data('name', item.name)
+                                .appendTo($actionGroup);
+
+                            $('<button>')
+                                .html(item.isLikelyText 
+                                    ? '<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg> <span style="margin-left:4px">Edit</span>'
+                                    : '⚠️ Edit'
+                                )
+                                .attr('title', 'Edit')
+                                .addClass('btn-edit')
+                                .css('background', item.isLikelyText ? 'var(--accent)' : '#f59e0b')
+                                .data('href', item.href)
+                                .data('name', item.name)
+                                .appendTo($actionGroup);
+                        }
+                        $('<button>')
+                            .html('<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>')
+                            .attr('title', 'Delete')
+                            .addClass('btn-delete')
+                            .data('href', item.href)
+                            .appendTo($actionGroup);
+                            
+                        $td.append($actionGroup);
+                    }
+                    $tr.append($td);
+                });
+                $tbody.append($tr);
+            });
+        }
+    </script>
 </body>
 
 </html>
