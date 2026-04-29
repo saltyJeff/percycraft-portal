@@ -116,7 +116,7 @@ func runAdminTUI(ch ssh.Channel) {
 			runRconConsole(t)
 
 		case "logs":
-			paginateLogs(t, MCManager.serverPath)
+			paginateLogs(ch, t, MCManager.serverPath)
 
 		default:
 			t.Write([]byte(fmt.Sprintf("Unknown command: %s. Type 'help' for available commands.\r\n", cmd)))
@@ -164,7 +164,7 @@ func runRconConsole(t *term.Terminal) {
 	}
 }
 
-func paginateLogs(t *term.Terminal, serverPath string) {
+func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 	logPath := filepath.Join(serverPath, "logs", "latest.log")
 	file, err := os.Open(logPath)
 	if err != nil {
@@ -191,9 +191,8 @@ func paginateLogs(t *term.Terminal, serverPath string) {
 	pageSize := 20
 	currentLine := 0
 
-	t.Write([]byte("--- Minecraft Server Logs ---\r\n"))
-
-	for currentLine < len(lines) {
+	printPage := func() {
+		t.Write([]byte(fmt.Sprintf("\r\n--- Minecraft Server Logs (Lines %d-%d of %d) ---\r\n", currentLine+1, currentLine+pageSize, len(lines))))
 		end := currentLine + pageSize
 		if end > len(lines) {
 			end = len(lines)
@@ -203,21 +202,51 @@ func paginateLogs(t *term.Terminal, serverPath string) {
 			t.Write([]byte(lines[i] + "\r\n"))
 		}
 
-		currentLine = end
-		if currentLine >= len(lines) {
-			t.Write([]byte("--- End of logs ---\r\n"))
-			break
+		if end >= len(lines) {
+			t.Write([]byte("--- End of logs. Press 'q' to quit, PGUP/PGDN to scroll. ---\r\n"))
+		} else {
+			t.Write([]byte("--- Press SPACE/PGDN for next page, PGUP for previous, 'q' to quit ---\r\n"))
 		}
+	}
 
-		t.Write([]byte("-- Press ENTER for next page, or 'q' to quit --\r\n"))
-		t.SetPrompt("")
-		input, err := t.ReadLine()
-		t.SetPrompt("admin> ")
+	printPage()
+
+	buf := make([]byte, 32)
+	for {
+		n, err := ch.Read(buf)
 		if err != nil {
 			return
 		}
-		if strings.ToLower(strings.TrimSpace(input)) == "q" {
+		seq := string(buf[:n])
+
+		if strings.Contains(seq, "q") || strings.Contains(seq, "Q") || strings.Contains(seq, "\x03") {
+			t.Write([]byte("\r\n"))
 			break
+		}
+
+		if strings.Contains(seq, "\x1b[5~") { // Page Up
+			currentLine -= pageSize
+			if currentLine < 0 {
+				currentLine = 0
+			}
+			printPage()
+		} else if strings.Contains(seq, "\x1b[6~") || seq == " " { // Page Down or Space
+			if currentLine+pageSize < len(lines) {
+				currentLine += pageSize
+				printPage()
+			}
+		} else if strings.Contains(seq, "\x1b[A") || strings.Contains(seq, "\x1bOA") { // Arrow Up
+			currentLine -= 1
+			if currentLine < 0 {
+				currentLine = 0
+			}
+			printPage()
+		} else if strings.Contains(seq, "\x1b[B") || strings.Contains(seq, "\x1bOB") || seq == "\r" || seq == "\n" { // Arrow Down
+			if currentLine+1 < len(lines) {
+				currentLine += 1
+				printPage()
+			}
 		}
 	}
 }
+
