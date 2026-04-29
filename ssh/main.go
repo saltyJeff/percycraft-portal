@@ -183,10 +183,10 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 					continue
 				}
 
-				if payload.DestPort == MINECRAFT_PORT {
+				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == AUTH_PORT) {
 					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort)
 				} else {
-					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("only port %d is allowed", MINECRAFT_PORT))
+					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
 				}
 			} else {
 				newChannel.Reject(ssh.Prohibited, "port forwarding not allowed")
@@ -225,7 +225,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 		localPort = tcpAddr.Port
 	}
 
-	if localPort != 0 {
+	if localPort != 0 && destPort == MINECRAFT_PORT {
 		tracker.AddForwardingPort(username, localPort)
 		defer tracker.RemoveForwardingPort(username, localPort)
 	}

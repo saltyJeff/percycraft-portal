@@ -233,3 +233,4 @@ world_the_end/
 eula.txt
 *.json
 *.yml
+crash-reports/*
