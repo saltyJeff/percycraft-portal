@@ -41,6 +41,7 @@ func main() {
 		slog.Error("Failed to start Minecraft server", "error", err)
 		os.Exit(1)
 	}
+	defer MCManager.Stop()
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
