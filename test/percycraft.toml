@@ -10,3 +10,4 @@ admin-password = "$2a$08$hZdqdcVyyCRL0aslL/GXqO4euws0Nu2a2dTb1nhkpAAH2FxvTLtlu"
 
 ssh-host-private-key-path = "./id_ed25519"
 ssh-host-public-key-path = "./id_ed25519.pub"
+bcrypt-cost = 10

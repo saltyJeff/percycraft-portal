@@ -14,6 +14,9 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"database/sql"
+	_ "modernc.org/sqlite"
+
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
@@ -31,6 +34,22 @@ func main() {
 	cfg, err := LoadConfig(propsPath)
 	if err != nil {
 		log.Fatalf("failed to load configuration: %v", err)
+	}
+
+	dbPath := filepath.Join(serverPath, "percycraft-portal-users.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		log.Fatalf("failed to open database: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		username TEXT UNIQUE,
+		password_hash TEXT
+	)`)
+	if err != nil {
+		log.Fatalf("failed to create users table: %v", err)
 	}
 
 	port := cfg.Port
@@ -109,11 +128,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config)
+		go handleConnection(nConn, config, db, cfg.BcryptCost)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		return
@@ -150,7 +169,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig) {
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs)
+			go handleSession(ch, reqs, role, db, bcryptCost)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -185,24 +204,28 @@ func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32) {
 	}()
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int) {
 	defer ch.Close()
+
 	for req := range reqs {
 		switch req.Type {
-		case "shell", "exec":
-			req.Reply(true, nil)
-			ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
-			io.Copy(io.Discard, ch)
-			return
 		case "pty-req", "env":
 			req.Reply(true, nil)
+		case "shell", "exec":
+			req.Reply(true, nil)
+			if role == "enroll" {
+				runEnrollFlow(ch, db, bcryptCost)
+				return
+			} else {
+				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
+				io.Copy(io.Discard, ch)
+				return
+			}
 		default:
 			req.Reply(false, nil)
 		}
 	}
 }
-
-
 
 func ensureKeys(privPath, pubPath string) error {
 	if _, err := os.Stat(privPath); err == nil {
