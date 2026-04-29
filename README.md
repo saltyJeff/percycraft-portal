@@ -22,8 +22,11 @@ This repo provides the SSH Proxy and plugin.
 
 ## Admin Flow
 Admins can start the SSH server with a provided admin user/password. Once they login, they have access to a full-power terminal UI that can do the following:
-- `users`: List all active users, their ports, and connection time.
-- `kick <user>`: Terminate the SSH connection for the specified user.
+- `connected`: List all connected users, their ports, and connection time.
+- `users`: List all registered users, whether they're currently connected, the IP they enrolled from, and whether they've set an SSH key.
+- `kick <user>`: Terminate the SSH connection for the specified user and delete their enrollment.
+- `ban <user>`: Kicks the user, and bans their enrollment IP from further enrollments.
+- `unban <user>`: Unbans the specified user and their associated IP.
 - `stop`: Stop the Minecraft server.
 - `start`: Start the Minecraft server.
 - `restart`: Restart the Minecraft server.
@@ -37,7 +40,9 @@ They will then be able to create a new user with a password.
 
 After this, they can SSH using their new username and password, and will be allowed to proxy the server's port to their local machines.
 
-Clients are provided with a minimal terminal UI through the SSH window. They are able to see which users are on, and if they choose, provide an SSH key to allow passwordless login.
+Clients are provided with a minimal terminal UI through the SSH window that can do the following:
+- `connected`: does the same as the admin version
+- `add_key`: Add an SSH key for passwordless login
 
 ## Offline mode
 MC servers will be executed in offline mode. If the player connects with an authentic username, they will connect as normal. If not, the server will check if they have authenticated their username via SSH first.

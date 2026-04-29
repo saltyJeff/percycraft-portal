@@ -24,6 +24,14 @@ func StartHTTPServer(serverPath string) {
 		}
 
 		http.HandleFunc("/webdav/", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Access-Control-Allow-Methods", "OPTIONS, GET, HEAD, POST, PUT, DELETE, TRACE, COPY, MOVE, MKCOL, PROPFIND, PROPPATCH, LOCK, UNLOCK")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Depth, Destination, Overwrite, Timeout, X-Requested-With, If")
+
+			if r.Method == "OPTIONS" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
 			wdHandler.ServeHTTP(w, r)
 		})
 		http.HandleFunc("/minecraft-tunnels", func(w http.ResponseWriter, r *http.Request) {
