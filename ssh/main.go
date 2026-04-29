@@ -51,6 +51,8 @@ func main() {
 		os.Exit(0)
 	}()
 
+	StartAuthServer()
+
 	logger := slog.With("module", "server")
 
 	port := cfg.Port
