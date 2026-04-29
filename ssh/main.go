@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	"database/sql"
 
@@ -17,6 +18,32 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
+
+var (
+	forwardingPortsMu sync.Mutex
+	forwardingPorts   = make(map[string][]int)
+)
+
+func addForwardingPort(username string, port int) {
+	forwardingPortsMu.Lock()
+	defer forwardingPortsMu.Unlock()
+	forwardingPorts[username] = append(forwardingPorts[username], port)
+}
+
+func removeForwardingPort(username string, port int) {
+	forwardingPortsMu.Lock()
+	defer forwardingPortsMu.Unlock()
+	ports := forwardingPorts[username]
+	for i, p := range ports {
+		if p == port {
+			forwardingPorts[username] = append(ports[:i], ports[i+1:]...)
+			break
+		}
+	}
+	if len(forwardingPorts[username]) == 0 {
+		delete(forwardingPorts, username)
+	}
+}
 
 func main() {
 	var serverPath string
@@ -163,7 +190,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 				}
 
 				if payload.DestPort == MINECRAFT_PORT {
-					go handleForward(newChannel, payload.DestAddr, payload.DestPort)
+					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("only port %d is allowed", MINECRAFT_PORT))
 				}
@@ -182,32 +209,44 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 	}
 }
 
-func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32) {
+func handleForward(username string, newChan ssh.NewChannel, destAddr string, destPort uint32) {
 	target := net.JoinHostPort(destAddr, strconv.Itoa(int(destPort)))
 	conn, err := net.Dial("tcp", target)
 	if err != nil {
 		newChan.Reject(ssh.ConnectionFailed, err.Error())
 		return
 	}
+	defer conn.Close()
 
 	ch, reqs, err := newChan.Accept()
 	if err != nil {
-		conn.Close()
 		return
 	}
+	defer ch.Close()
 
 	go ssh.DiscardRequests(reqs)
 
+	localPort := 0
+	if tcpAddr, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+		localPort = tcpAddr.Port
+	}
+
+	if localPort != 0 {
+		addForwardingPort(username, localPort)
+		defer removeForwardingPort(username, localPort)
+	}
+
+	errCh := make(chan error, 2)
 	go func() {
-		defer ch.Close()
-		defer conn.Close()
-		io.Copy(ch, conn)
+		_, err := io.Copy(ch, conn)
+		errCh <- err
 	}()
 	go func() {
-		defer ch.Close()
-		defer conn.Close()
-		io.Copy(conn, ch)
+		_, err := io.Copy(conn, ch)
+		errCh <- err
 	}()
+
+	<-errCh
 }
 
 func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int) {
