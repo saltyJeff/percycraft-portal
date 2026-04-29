@@ -28,11 +28,11 @@ class TestAdminTUI(unittest.TestCase):
         for cmd in ("users", "kick", "stop", "start", "restart", "console", "logs"):
             self.assertIn(cmd, stdout)
 
-    def test_admin_users_command(self):
+    def test_admin_connected_command(self):
         stdout, _, _ = ssh(
             username="jeff", password="jeff",
             test_dir=self.test_dir,
-            inputs=["users", "exit"],
+            inputs=["connected", "exit"],
         )
         self.assertTrue(
             "No active user connections." in stdout or "Username" in stdout
