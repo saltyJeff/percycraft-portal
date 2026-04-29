@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gorcon/rcon"
 	"golang.org/x/crypto/ssh"
@@ -54,32 +53,10 @@ func runAdminTUI(ch ssh.Channel) {
 			return
 
 		case "users":
-			stats := tracker.GetUserStats()
-			if len(stats) == 0 {
-				t.Write([]byte("No active user connections.\r\n"))
-			} else {
-				t.Write([]byte(fmt.Sprintf("%-20s %-20s %-10s\r\n", "Username", "Ports", "Connected")))
-				t.Write([]byte(strings.Repeat("-", 55) + "\r\n"))
-				for _, stat := range stats {
-					portsStr := strings.Trim(strings.Join(strings.Fields(fmt.Sprint(stat.Ports)), ", "), "[]")
-					if portsStr == "" {
-						portsStr = "none"
-					}
-					t.Write([]byte(fmt.Sprintf("%-20s %-20s %-10s\r\n", stat.Username, portsStr, stat.Duration.Round(time.Second))))
-				}
-			}
+			printUserStats(t)
 
 		case "kick":
-			if len(parts) < 2 {
-				t.Write([]byte("Usage: kick <username>\r\n"))
-				continue
-			}
-			username := parts[1]
-			if tracker.KickUser(username) {
-				t.Write([]byte(fmt.Sprintf("User '%s' kicked.\r\n", username)))
-			} else {
-				t.Write([]byte(fmt.Sprintf("User '%s' not found or not connected.\r\n", username)))
-			}
+			handleKickCommand(t, parts)
 
 		case "stop":
 			if err := MCManager.Stop(); err != nil {
@@ -121,6 +98,19 @@ func runAdminTUI(ch ssh.Channel) {
 		default:
 			t.Write([]byte(fmt.Sprintf("Unknown command: %s. Type 'help' for available commands.\r\n", cmd)))
 		}
+	}
+}
+
+func handleKickCommand(t *term.Terminal, parts []string) {
+	if len(parts) < 2 {
+		t.Write([]byte("Usage: kick <username>\r\n"))
+		return
+	}
+	username := parts[1]
+	if tracker.KickUser(username) {
+		t.Write([]byte(fmt.Sprintf("Kicked user: %s\r\n", username)))
+	} else {
+		t.Write([]byte(fmt.Sprintf("User not found: %s\r\n", username)))
 	}
 }
 

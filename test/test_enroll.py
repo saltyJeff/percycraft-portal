@@ -1,104 +1,50 @@
 import os
-import subprocess
-import time
-import socket
-import unittest
+import uuid
 import random
 import string
+import unittest
 
-import uuid
+from test_helper import (
+    kill_proc_tree, start_server, wait_for_port, ssh,
+)
 
-def wait_for_port(port, timeout=10):
-    start_time = time.time()
-    while time.time() - start_time < timeout:
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                return True
-        except (socket.timeout, ConnectionRefusedError):
-            time.sleep(0.1)
-    return False
+
+def _enroll_user(test_dir: str) -> "tuple[str, str]":
+    username = f"user_{uuid.uuid4().hex[:8]}"
+    password = "".join(random.choices(string.ascii_letters + string.digits, k=12))
+    stdout, _, _ = ssh(
+        username="enroll", password="enroll",
+        test_dir=test_dir,
+        inputs=[username, password],
+    )
+    assert "Success: Enrollment complete!" in stdout, f"Enrollment failed: {stdout!r}"
+    return username, password
+
 
 class TestEnrollFlow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.test_dir = os.path.abspath(os.path.dirname(__file__))
-        cls.server_exe = os.path.join(cls.test_dir, "server.exe")
-        
-        # Start SSH server
-        cls.server_proc = subprocess.Popen([cls.server_exe, "--server-path=.\\"], cwd=cls.test_dir)
-        
-        # Wait for SSH server to start
+        cls.server_proc = start_server(cls.test_dir)
         if not wait_for_port(2222):
-            cls.server_proc.terminate()
+            kill_proc_tree(cls.server_proc)
             raise RuntimeError("SSH server failed to start on port 2222")
 
     @classmethod
     def tearDownClass(cls):
-        cls.server_proc.kill()
-        cls.server_proc.wait()
-        
-    def create_askpass(self, password, filename):
-        filepath = os.path.join(self.test_dir, filename)
-        with open(filepath, "w") as f:
-            f.write(f"@echo off\necho {password}\n")
-        return filepath
+        kill_proc_tree(cls.server_proc)
 
     def test_enroll_flow(self):
-        # Generate random username and password
-        username = f"user_{uuid.uuid4().hex[:8]}"
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=12))
-        
-        askpass = self.create_askpass("enroll", f"askpass_{username}.bat")
-        env = os.environ.copy()
-        env["SSH_ASKPASS"] = askpass
-        env["SSH_ASKPASS_REQUIRE"] = "force"
-        
-        ssh_cmd = [
-            "ssh", "-p", "2222", 
-            "-T",
-            "-o", "StrictHostKeyChecking=no", 
-            "-o", "UserKnownHostsFile=NUL", 
-            "enroll@localhost"
-        ]
-        
-        # Try to enroll
-        proc = subprocess.Popen(ssh_cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        
-        try:
-            stdout, stderr = proc.communicate(input=f"{username}\n{password}\n", timeout=10)
-            
-            print(f"STDOUT: {stdout}")
-            print(f"STDERR: {stderr}")
-            
-            self.assertIn("Success: Enrollment complete!", stdout)
-            
-        finally:
-            proc.kill()
-            proc.wait()
-            if os.path.exists(askpass):
-                os.remove(askpass)
+        username, password = _enroll_user(self.test_dir)
 
-        # Now test duplicate enrollment
-        askpass_dup = self.create_askpass("enroll", f"askpass_dup_{username}.bat")
-        env_dup = os.environ.copy()
-        env_dup["SSH_ASKPASS"] = askpass_dup
-        env_dup["SSH_ASKPASS_REQUIRE"] = "force"
-        
-        proc_dup = subprocess.Popen(ssh_cmd, env=env_dup, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        
-        try:
-            stdout_dup, stderr_dup = proc_dup.communicate(input=f"{username}\nwrongpass\n", timeout=10)
-            
-            print(f"STDOUT DUP: {stdout_dup}")
-            print(f"STDERR DUP: {stderr_dup}")
-            
-            self.assertIn("Rejected: Username already taken.", stdout_dup)
-            
-        finally:
-            proc_dup.kill()
-            proc_dup.wait()
-            if os.path.exists(askpass_dup):
-                os.remove(askpass_dup)
+        # Duplicate username should be rejected
+        stdout, _, _ = ssh(
+            username="enroll", password="enroll",
+            test_dir=self.test_dir,
+            inputs=[username, "wrongpass"],
+        )
+        self.assertIn("Rejected: Username already taken.", stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

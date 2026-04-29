@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gorcon/rcon"
 )
 
 type MinecraftManager struct {
@@ -54,7 +56,6 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	m.cmd = exec.Command(javaPath, args...)
 	m.cmd.Dir = serverPath
 
-	// Start the process
 	if err := m.cmd.Start(); err != nil {
 		return fmt.Errorf("failed to start Minecraft server: %w", err)
 	}
@@ -62,10 +63,8 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	m.startTime = time.Now()
 	m.running = true
 
-	// Broadcast that the server is UP
 	tracker.Broadcast("Minecraft server is UP (Uptime: 0s)\n")
 
-	// Monitor the process in a separate goroutine
 	go func() {
 		err := m.cmd.Wait()
 		m.mu.Lock()
@@ -80,32 +79,52 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	return nil
 }
 
+// Stop gracefully shuts down the Minecraft server.
+// It first sends the "stop" command via RCON, then waits up to 10 seconds
+// for the process to exit on its own. If it hasn't exited by then, it
+// falls back to SIGKILL.
 func (m *MinecraftManager) Stop() error {
 	m.mu.Lock()
 	if !m.running || m.cmd == nil {
 		m.mu.Unlock()
 		return fmt.Errorf("Minecraft server is not running")
 	}
-
 	cmd := m.cmd
 	m.mu.Unlock()
 
-	if err := cmd.Process.Kill(); err != nil {
-		return fmt.Errorf("failed to kill Minecraft server process: %w", err)
+	if err := m.RconStop(); err != nil {
+		m.logger.Warn("RCON stop failed, process will be force-killed after timeout", "error", err)
 	}
 
-	// Wait for the goroutine to clean up and set running to false
-	for i := 0; i < 20; i++ {
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
 		m.mu.Lock()
-		if !m.running {
-			m.mu.Unlock()
+		running := m.running
+		m.mu.Unlock()
+		if !running {
 			return nil
 		}
-		m.mu.Unlock()
 		time.Sleep(250 * time.Millisecond)
 	}
 
-	return fmt.Errorf("timeout waiting for Minecraft server to stop")
+	m.logger.Warn("Server did not exit within 10s after RCON stop; sending SIGKILL")
+	_ = cmd.Process.Kill()
+	return nil
+}
+
+// RconStop sends the "stop" command to the server via RCON.
+func (m *MinecraftManager) RconStop() error {
+	addr := fmt.Sprintf("127.0.0.1:%d", RCON_PORT)
+	conn, err := rcon.Dial(addr, RCON_PASSWORD)
+	if err != nil {
+		return fmt.Errorf("rcon dial: %w", err)
+	}
+	defer conn.Close()
+
+	if _, err := conn.Execute("stop"); err != nil {
+		return fmt.Errorf("rcon execute: %w", err)
+	}
+	return nil
 }
 
 func (m *MinecraftManager) Restart() error {

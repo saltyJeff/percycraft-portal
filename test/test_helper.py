@@ -1,0 +1,209 @@
+"""
+Shared test helpers for percycraft-portal integration tests.
+"""
+import os
+import socket
+import subprocess
+import threading
+import time
+import tempfile
+from typing import Optional
+
+
+SSH_PORT = 2222
+
+
+# ---------------------------------------------------------------------------
+# Process helpers
+# ---------------------------------------------------------------------------
+
+def kill_proc_tree(proc: subprocess.Popen) -> None:
+    """Terminate a process and all its children.
+
+    On Windows, plain kill() only sends TerminateProcess to the direct
+    child; Java (spawned by the Go binary) is left orphaned and keeps
+    port 25565 bound across test runs. taskkill /F /T kills the whole job.
+    """
+    try:
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+        )
+    except Exception:
+        pass
+    proc.wait()
+
+
+def start_server(test_dir: str) -> subprocess.Popen:
+    """Launch the portal binary and return its Popen handle."""
+    server_exe = os.path.join(test_dir, "server.exe")
+    return subprocess.Popen(
+        [server_exe, "--server-path=.\\"],
+        cwd=test_dir,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Port helpers
+# ---------------------------------------------------------------------------
+
+def wait_for_port(port: int, timeout: float = 10) -> bool:
+    """Return True once TCP port is accepting connections, False on timeout."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return True
+        except (socket.timeout, ConnectionRefusedError):
+            time.sleep(0.1)
+    return False
+
+
+def start_dummy_listener(port: int) -> socket.socket:
+    """Bind a TCP listener on *port* and immediately close every inbound conn.
+
+    Returns the server socket (caller must close it in teardown).
+    """
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", port))
+    s.listen(5)
+
+    def _loop():
+        try:
+            while True:
+                conn, _ = s.accept()
+                conn.close()
+        except Exception:
+            pass
+
+    threading.Thread(target=_loop, daemon=True).start()
+    return s
+
+
+def free_local_port() -> int:
+    """Return an OS-assigned free local port number."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+# ---------------------------------------------------------------------------
+# SSH askpass helper
+# ---------------------------------------------------------------------------
+
+def _make_askpass(test_dir: str, password: str, name: str) -> str:
+    """Write a Windows askpass .bat file and return its path."""
+    path = os.path.join(test_dir, name)
+    with open(path, "w") as f:
+        f.write(f"@echo off\necho {password}\n")
+    return path
+
+
+# ---------------------------------------------------------------------------
+# High-level SSH helper
+# ---------------------------------------------------------------------------
+
+def ssh(
+    *,
+    username: str,
+    password: str,
+    test_dir: str,
+    fwd_ports: "list[tuple[int,int]]" = [],
+    host: str = "localhost",
+    inputs: "list[str]" = [],
+    extra_flags: "list[str]" = [],
+    capture: bool = True,
+    timeout: float = 10,
+) -> "tuple[Optional[str], Optional[str], int]":
+    """Open an SSH session, optionally forward ports, send inputs, and return output.
+
+    Parameters
+    ----------
+    username, password : str
+        Credentials for the session.
+    test_dir : str
+        Directory where the askpass .bat file will be written.
+    fwd_ports : list of (local_port, remote_port) tuples
+        Each entry becomes a ``-L local:127.0.0.1:remote`` flag.
+    host : str
+        SSH host (default ``localhost``).
+    inputs : list[str]
+        Lines sent to stdin, each automatically newline-terminated.
+    extra_flags : list[str]
+        Appended verbatim to the ssh command line.
+    capture : bool
+        If True, stdout/stderr are captured and returned.
+        If False, the Popen handle is returned instead of text output
+        (useful for long-running port-forward sessions).
+    timeout : float
+        communicate() timeout in seconds (only used when capture=True).
+
+    Returns (when capture=True)
+    ---------------------------
+    (stdout, stderr, returncode)
+
+    Returns (when capture=False)
+    ----------------------------
+    The live Popen object; caller is responsible for cleanup.
+    """
+    askpass_name = f"_askpass_{username}_{os.getpid()}.bat"
+    askpass_path = _make_askpass(test_dir, password, askpass_name)
+
+    env = os.environ.copy()
+    env["SSH_ASKPASS"] = askpass_path
+    env["SSH_ASKPASS_REQUIRE"] = "force"
+
+    cmd = [
+        "ssh",
+        "-p", str(SSH_PORT),
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "UserKnownHostsFile=NUL",
+    ]
+    for local, remote in fwd_ports:
+        cmd += ["-L", f"{local}:127.0.0.1:{remote}"]
+    if not fwd_ports and not inputs:
+        cmd += ["-N"]
+    elif not fwd_ports:
+        cmd += ["-T"]
+    cmd += extra_flags
+    cmd.append(f"{username}@{host}")
+
+    if capture:
+        proc = subprocess.Popen(
+            cmd, env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            stdin_data = "".join(line if line.endswith("\n") else line + "\n"
+                                 for line in inputs)
+            stdout, stderr = proc.communicate(input=stdin_data or None,
+                                              timeout=timeout)
+        finally:
+            proc.kill()
+            proc.wait()
+            _remove(askpass_path)
+        return stdout, stderr, proc.returncode
+    else:
+        proc = subprocess.Popen(cmd, env=env)
+        # Caller must clean up; store askpass path so it can be removed later.
+        proc._askpass_path = askpass_path  # type: ignore[attr-defined]
+        return proc
+
+
+def ssh_close(proc: subprocess.Popen) -> None:
+    """Kill a non-capturing SSH process and remove its askpass file."""
+    proc.kill()
+    proc.wait()
+    _remove(getattr(proc, "_askpass_path", None))
+
+
+def _remove(path: Optional[str]) -> None:
+    if path and os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
