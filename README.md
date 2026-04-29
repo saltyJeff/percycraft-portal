@@ -30,6 +30,16 @@ Admins can start the SSH server with a provided admin user/password. Once they l
 - open WebDAV webpage for the minecraft server's folder
 - view uptime, server logs, etc.
 
+## Admin TUI Commands
+Once logged in as an admin user, the following commands are available in the TUI:
+- `users`: List all active users, their ports, and connection time.
+- `kick <user>`: Terminate the SSH connection for the specified user.
+- `stop`: Stop the Minecraft server.
+- `start`: Start the Minecraft server.
+- `restart`: Restart the Minecraft server.
+- `console`: Connect to the Minecraft server's console via RCON.
+- `logs`: Paginate (less-style) the server's logs.
+
 ## Client Usage Flow
 Provide an "enrollment" password to users. They will SSH using enrollment as username and enrollment password as password.
 
