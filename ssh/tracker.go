@@ -134,4 +134,5 @@ func (t *ConnectionTracker) KickUser(username string) bool {
 	}
 	return false
 }
+
 var tracker = NewConnectionTracker()

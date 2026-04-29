@@ -142,4 +142,3 @@ func (m *MinecraftManager) IsRunning() bool {
 	defer m.mu.Unlock()
 	return m.running
 }
-
