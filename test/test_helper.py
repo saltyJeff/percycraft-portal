@@ -60,7 +60,12 @@ def wait_for_port(port: int, timeout: float = 10) -> bool:
 
 
 def start_dummy_listener(port: int) -> socket.socket:
-    """Bind a TCP listener on *port* and immediately close every inbound conn.
+    """Bind a TCP listener on *port* and keep every inbound connection open.
+
+    Connections are held until the server socket is closed, which matches the
+    behaviour of a real Minecraft server. Closing them immediately causes
+    handleForward's io.Copy goroutines to get EOF right away, making the
+    tracker deregister the port before any test can query it.
 
     Returns the server socket (caller must close it in teardown).
     """
@@ -69,13 +74,21 @@ def start_dummy_listener(port: int) -> socket.socket:
     s.bind(("127.0.0.1", port))
     s.listen(5)
 
+    live_conns: list = []
+
     def _loop():
         try:
             while True:
                 conn, _ = s.accept()
-                conn.close()
+                live_conns.append(conn)  # keep reference so conn stays open
         except Exception:
             pass
+        finally:
+            for c in live_conns:
+                try:
+                    c.close()
+                except Exception:
+                    pass
 
     threading.Thread(target=_loop, daemon=True).start()
     return s
