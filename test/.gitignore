@@ -221,3 +221,15 @@ __marimo__/
 
 *.db
 minecraft.jar
+cache/
+libraries/
+logs/
+plugins/
+versions/
+config/
+world/
+world_nether/
+world_the_end/
+eula.txt
+*.json
+*.yml
