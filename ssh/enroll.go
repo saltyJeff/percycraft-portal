@@ -55,6 +55,10 @@ func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int) {
 	// Insert
 	_, err = db.Exec("INSERT INTO users (username, password_hash) VALUES (?, ?)", username, string(hash))
 	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			ch.Write([]byte("\r\nRejected: Username already taken.\r\n"))
+			return
+		}
 		ch.Write([]byte(fmt.Sprintf("\r\nDatabase error: %v\r\n", err)))
 		return
 	}
