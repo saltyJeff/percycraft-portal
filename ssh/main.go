@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"database/sql"
 	"os/signal"
@@ -168,6 +169,7 @@ func main() {
 		nConn, err := listener.Accept()
 		if err != nil {
 			logger.Error("failed to accept incoming connection", "error", err)
+			time.Sleep(100 * time.Millisecond)
 			continue
 		}
 
@@ -178,8 +180,10 @@ func main() {
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
+		nConn.Close()
 		return
 	}
+	defer sshConn.Close()
 
 	tracker.RegisterConnection(sshConn.User(), sshConn)
 	defer tracker.UnregisterConnection(sshConn.User(), sshConn)
