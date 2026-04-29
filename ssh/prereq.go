@@ -1,11 +1,7 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/x509"
 	"database/sql"
-	"encoding/pem"
 	"fmt"
 	"log/slog"
 	"os"
@@ -65,10 +61,7 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
 	}
 
-	// Ensure keys exist first
-	if err := ensureKeys(privKeyPath, pubKeyPath); err != nil {
-		return nil, nil, fmt.Errorf("failed to ensure keys: %w", err)
-	}
+
 
 	logger.Info("Verifying SSH host private key", "path", privKeyPath)
 	privBytes, err := os.ReadFile(privKeyPath)
@@ -112,43 +105,4 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 	return cfg, db, nil
 }
 
-func ensureKeys(privPath, pubPath string) error {
-	if _, err := os.Stat(privPath); err == nil {
-		return nil
-	}
 
-	if err := os.MkdirAll(filepath.Dir(privPath), 0755); err != nil {
-		return err
-	}
-
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return err
-	}
-
-	privBytes, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return err
-	}
-
-	privPem := pem.EncodeToMemory(&pem.Block{
-		Type:  "PRIVATE KEY",
-		Bytes: privBytes,
-	})
-
-	if err := os.WriteFile(privPath, privPem, 0600); err != nil {
-		return err
-	}
-
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		return err
-	}
-
-	pubBytes := ssh.MarshalAuthorizedKey(sshPub)
-	if err := os.WriteFile(pubPath, pubBytes, 0644); err != nil {
-		return err
-	}
-
-	return nil
-}
