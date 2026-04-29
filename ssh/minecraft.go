@@ -10,11 +10,13 @@ import (
 )
 
 type MinecraftManager struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	startTime time.Time
-	running   bool
-	logger    *slog.Logger
+	mu         sync.Mutex
+	cmd        *exec.Cmd
+	startTime  time.Time
+	running    bool
+	logger     *slog.Logger
+	serverPath string
+	cfg        *Config
 }
 
 var MCManager = &MinecraftManager{
@@ -28,6 +30,9 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	if m.running {
 		return fmt.Errorf("Minecraft server is already running")
 	}
+
+	m.serverPath = serverPath
+	m.cfg = cfg
 
 	javaPath := cfg.JavaPath
 	if javaPath == "" {
@@ -75,6 +80,53 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	return nil
 }
 
+func (m *MinecraftManager) Stop() error {
+	m.mu.Lock()
+	if !m.running || m.cmd == nil {
+		m.mu.Unlock()
+		return fmt.Errorf("Minecraft server is not running")
+	}
+
+	cmd := m.cmd
+	m.mu.Unlock()
+
+	if err := cmd.Process.Kill(); err != nil {
+		return fmt.Errorf("failed to kill Minecraft server process: %w", err)
+	}
+
+	// Wait for the goroutine to clean up and set running to false
+	for i := 0; i < 20; i++ {
+		m.mu.Lock()
+		if !m.running {
+			m.mu.Unlock()
+			return nil
+		}
+		m.mu.Unlock()
+		time.Sleep(250 * time.Millisecond)
+	}
+
+	return fmt.Errorf("timeout waiting for Minecraft server to stop")
+}
+
+func (m *MinecraftManager) Restart() error {
+	if m.IsRunning() {
+		if err := m.Stop(); err != nil {
+			return err
+		}
+	}
+
+	m.mu.Lock()
+	serverPath := m.serverPath
+	cfg := m.cfg
+	m.mu.Unlock()
+
+	if serverPath == "" || cfg == nil {
+		return fmt.Errorf("server path or config not stored, cannot restart")
+	}
+
+	return m.Start(serverPath, cfg)
+}
+
 func (m *MinecraftManager) GetUptime() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -90,3 +142,4 @@ func (m *MinecraftManager) IsRunning() bool {
 	defer m.mu.Unlock()
 	return m.running
 }
+
