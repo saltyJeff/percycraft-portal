@@ -37,19 +37,27 @@ func main() {
 
 	port := props["port"]
 	if port == "" {
-		port = "2222"
+		log.Fatal("missing required property: port")
 	}
 
 	adminUser := props["admin-user"]
 	if adminUser == "" {
-		adminUser = "jeff"
+		log.Fatal("missing required property: admin-user")
 	}
+
 	adminPasswordHash := props["admin-password"]
+	if adminPasswordHash == "" {
+		log.Fatal("missing required property: admin-password")
+	}
+
 	enrollmentPasswordHash := props["enrollment-password"]
+	if enrollmentPasswordHash == "" {
+		log.Fatal("missing required property: enrollment-password")
+	}
 
 	privKeyPath := props["ssh-host-private-key-path"]
 	if privKeyPath == "" {
-		privKeyPath = "./id_ed25519"
+		log.Fatal("missing required property: ssh-host-private-key-path")
 	}
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
@@ -57,7 +65,7 @@ func main() {
 
 	pubKeyPath := props["ssh-host-public-key-path"]
 	if pubKeyPath == "" {
-		pubKeyPath = "./id_ed25519.pub"
+		log.Fatal("missing required property: ssh-host-public-key-path")
 	}
 	if !filepath.IsAbs(pubKeyPath) {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
