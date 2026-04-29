@@ -6,6 +6,8 @@ import unittest
 import random
 import string
 
+import uuid
+
 def wait_for_port(port, timeout=10):
     start_time = time.time()
     while time.time() - start_time < timeout:
@@ -43,7 +45,7 @@ class TestEnrollFlow(unittest.TestCase):
 
     def test_enroll_flow(self):
         # Generate random username and password
-        username = ''.join(random.choices(string.ascii_lowercase + string.digits, k=10))
+        username = f"user_{uuid.uuid4().hex[:8]}"
         password = ''.join(random.choices(string.ascii_letters + string.digits, k=12))
         
         askpass = self.create_askpass("enroll", f"askpass_{username}.bat")
