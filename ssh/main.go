@@ -242,6 +242,9 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 			if role == "enroll" {
 				runEnrollFlow(ch, db, bcryptCost)
 				return
+			} else if role == "admin" {
+				runAdminTUI(ch)
+				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
 
