@@ -61,8 +61,6 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
 	}
 
-
-
 	logger.Info("Verifying SSH host private key", "path", privKeyPath)
 	privBytes, err := os.ReadFile(privKeyPath)
 	if err != nil {
@@ -104,5 +102,3 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 	logger.Info("All prerequisites met successfully")
 	return cfg, db, nil
 }
-
-
