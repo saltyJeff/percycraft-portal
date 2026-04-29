@@ -51,3 +51,26 @@ Clients are provided with a minimal terminal UI through the SSH window. They are
 
 ## Offline mode
 MC servers will be executed in offline mode. If the player connects with an authentic username, they will connect as normal. If not, the server will check if they have authenticated their username via SSH first.
+
+## HTTP Auth API
+
+The portal exposes a small HTTP server on port **25576** (localhost-only) for the Minecraft plugin to consume.
+
+### `GET /minecraft-tunnels`
+
+Returns a JSON object mapping SSH usernames to the local port of their active Minecraft tunnel.  
+A username only appears in the response while a port-forward to port **25565** is live.
+
+**Response** `200 OK`, `Content-Type: application/json`
+
+```json
+{
+  "alice": 54321,
+  "bob":   54890
+}
+```
+
+- Key: SSH username
+- Value: ephemeral local port on the server side of the TCP tunnel (non-zero)
+
+The plugin uses this to decide whether to allow or deny a player's connection: if the player's username is present, they have an authenticated SSH tunnel active.

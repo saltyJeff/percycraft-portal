@@ -10,7 +10,7 @@ import (
 // StartAuthServer starts the unencrypted HTTP server on AUTH_PORT.
 func StartAuthServer() {
 	go func() {
-		http.HandleFunc("/logged-in", func(w http.ResponseWriter, r *http.Request) {
+		http.HandleFunc("/minecraft-tunnels", func(w http.ResponseWriter, r *http.Request) {
 			stats := tracker.GetUserStats()
 			resp := make(map[string]int)
 			for _, stat := range stats {

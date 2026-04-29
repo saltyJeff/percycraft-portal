@@ -43,7 +43,7 @@ class TestAuthAPI(unittest.TestCase):
             trigger = socket.create_connection(("127.0.0.1", local_port), timeout=2)
             time.sleep(1)
 
-            with urllib.request.urlopen("http://127.0.0.1:25576/logged-in") as resp:
+            with urllib.request.urlopen("http://127.0.0.1:25576/minecraft-tunnels") as resp:
                 self.assertEqual(resp.status, 200)
                 parsed = json.loads(resp.read())
                 self.assertIn("jeff", parsed)
