@@ -4,7 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -23,14 +23,18 @@ func main() {
 	flag.Parse()
 
 	if serverPath == "" {
-		log.Fatal("--server-path is required")
+		slog.Error("--server-path is required")
+		os.Exit(1)
 	}
 
 	cfg, db, err := CheckPrerequisites(serverPath)
 	if err != nil {
-		log.Fatalf("failed to complete prerequisite checks: %v", err)
+		slog.Error("Prerequisite checks failed. Exiting.", "error", err)
+		os.Exit(1)
 	}
 	defer db.Close()
+
+	logger := slog.With("module", "server")
 
 	port := cfg.Port
 	adminUser := cfg.AdminUser
@@ -81,26 +85,29 @@ func main() {
 
 	privateBytes, err := os.ReadFile(privKeyPath)
 	if err != nil {
-		log.Fatalf("failed to read private key: %v", err)
+		logger.Error("failed to read private key", "error", err)
+		os.Exit(1)
 	}
 
 	private, err := ssh.ParsePrivateKey(privateBytes)
 	if err != nil {
-		log.Fatalf("failed to parse private key: %v", err)
+		logger.Error("failed to parse private key", "error", err)
+		os.Exit(1)
 	}
 
 	config.AddHostKey(private)
 
 	listener, err := net.Listen("tcp", ":"+port)
 	if err != nil {
-		log.Fatalf("failed to listen on port %s: %v", port, err)
+		logger.Error("failed to listen on port", "port", port, "error", err)
+		os.Exit(1)
 	}
-	log.Printf("SSH server listening on port %s...", port)
+	logger.Info("SSH server listening", "port", port)
 
 	for {
 		nConn, err := listener.Accept()
 		if err != nil {
-			log.Printf("failed to accept incoming connection: %v", err)
+			logger.Error("failed to accept incoming connection", "error", err)
 			continue
 		}
 
