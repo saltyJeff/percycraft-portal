@@ -52,7 +52,7 @@ Clients are provided with a minimal terminal UI through the SSH window. They are
 ## Offline mode
 MC servers will be executed in offline mode. If the player connects with an authentic username, they will connect as normal. If not, the server will check if they have authenticated their username via SSH first.
 
-## HTTP Auth API
+## HTTP API
 
 The portal exposes a small HTTP server on port **25576** (localhost-only) for the Minecraft plugin to consume.
 
