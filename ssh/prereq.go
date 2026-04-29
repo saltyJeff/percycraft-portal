@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/magiconair/properties"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -33,6 +35,41 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 		return nil, nil, fmt.Errorf("minecraft.jar not found in server directory: %s", mcJarPath)
 	}
 	logger.Info("minecraft.jar confirmed")
+
+	// Override server.properties
+	spPath := filepath.Join(serverPath, "server.properties")
+	logger.Info("Loading/Creating server.properties", "path", spPath)
+
+	// Create empty file if not exists
+	if _, err := os.Stat(spPath); os.IsNotExist(err) {
+		if err := os.WriteFile(spPath, []byte(""), 0644); err != nil {
+			return nil, nil, fmt.Errorf("failed to create server.properties: %w", err)
+		}
+	}
+
+	p, err := properties.LoadFile(spPath, properties.UTF8)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to load server.properties: %w", err)
+	}
+
+	p.Set("server-port", strconv.Itoa(MINECRAFT_PORT))
+	p.Set("rcon.port", strconv.Itoa(RCON_PORT))
+	p.Set("rcon-port", strconv.Itoa(RCON_PORT))
+	p.Set("rcon.password", RCON_PASSWORD)
+	p.Set("rcon-password", RCON_PASSWORD)
+	p.Set("enable-rcon", "true")
+	p.Set("rcon-enable", "true")
+
+	f, err := os.Create(spPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open server.properties for writing: %w", err)
+	}
+	defer f.Close()
+
+	if _, err := p.Write(f, properties.UTF8); err != nil {
+		return nil, nil, fmt.Errorf("failed to write server.properties: %w", err)
+	}
+	logger.Info("server.properties configured successfully")
 
 	// 2. Check for Java accessible through java-path or PATH env var.
 	javaPath := cfg.JavaPath
