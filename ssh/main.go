@@ -11,6 +11,8 @@ import (
 	"strconv"
 
 	"database/sql"
+	"os/signal"
+	"syscall"
 
 	_ "modernc.org/sqlite"
 
@@ -39,6 +41,15 @@ func main() {
 		slog.Error("Failed to start Minecraft server", "error", err)
 		os.Exit(1)
 	}
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		slog.Info("Termination signal received. Shutting down Minecraft server...")
+		MCManager.Stop()
+		os.Exit(0)
+	}()
 
 	logger := slog.With("module", "server")
 
