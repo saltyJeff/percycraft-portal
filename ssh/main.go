@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
@@ -14,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
@@ -29,44 +27,23 @@ func main() {
 		log.Fatal("--server-path is required")
 	}
 
-	propsPath := filepath.Join(serverPath, "percycraft.properties")
-	props, err := loadProperties(propsPath)
+	propsPath := filepath.Join(serverPath, "percycraft.toml")
+	cfg, err := LoadConfig(propsPath)
 	if err != nil {
-		log.Fatalf("failed to load properties: %v", err)
+		log.Fatalf("failed to load configuration: %v", err)
 	}
 
-	port := props["port"]
-	if port == "" {
-		log.Fatal("missing required property: port")
-	}
+	port := cfg.Port
+	adminUser := cfg.AdminUser
+	adminPasswordHash := cfg.AdminPassword
+	enrollmentPasswordHash := cfg.EnrollmentPassword
 
-	adminUser := props["admin-user"]
-	if adminUser == "" {
-		log.Fatal("missing required property: admin-user")
-	}
-
-	adminPasswordHash := props["admin-password"]
-	if adminPasswordHash == "" {
-		log.Fatal("missing required property: admin-password")
-	}
-
-	enrollmentPasswordHash := props["enrollment-password"]
-	if enrollmentPasswordHash == "" {
-		log.Fatal("missing required property: enrollment-password")
-	}
-
-	privKeyPath := props["ssh-host-private-key-path"]
-	if privKeyPath == "" {
-		log.Fatal("missing required property: ssh-host-private-key-path")
-	}
+	privKeyPath := cfg.SSHHostPrivateKeyPath
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
 
-	pubKeyPath := props["ssh-host-public-key-path"]
-	if pubKeyPath == "" {
-		log.Fatal("missing required property: ssh-host-public-key-path")
-	}
+	pubKeyPath := cfg.SSHHostPublicKeyPath
 	if !filepath.IsAbs(pubKeyPath) {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
 	}
@@ -225,27 +202,7 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	}
 }
 
-func loadProperties(path string) (map[string]string, error) {
-	props := make(map[string]string)
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
 
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) == 2 {
-			props[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
-		}
-	}
-	return props, scanner.Err()
-}
 
 func ensureKeys(privPath, pubPath string) error {
 	if _, err := os.Stat(privPath); err == nil {
