@@ -1,10 +1,7 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
+
 	"flag"
 	"fmt"
 	"io"
@@ -30,27 +27,12 @@ func main() {
 		log.Fatal("--server-path is required")
 	}
 
-	propsPath := filepath.Join(serverPath, "percycraft.toml")
-	cfg, err := LoadConfig(propsPath)
+	cfg, db, err := CheckPrerequisites(serverPath)
 	if err != nil {
-		log.Fatalf("failed to load configuration: %v", err)
-	}
-
-	dbPath := filepath.Join(serverPath, "percycraft-portal-users.db")
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		log.Fatalf("failed to open database: %v", err)
+		log.Fatalf("failed to complete prerequisite checks: %v", err)
 	}
 	defer db.Close()
 
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS users (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		username TEXT UNIQUE,
-		password_hash TEXT
-	)`)
-	if err != nil {
-		log.Fatalf("failed to create users table: %v", err)
-	}
 
 	port := cfg.Port
 	adminUser := cfg.AdminUser
@@ -67,9 +49,7 @@ func main() {
 		pubKeyPath = filepath.Join(serverPath, pubKeyPath)
 	}
 
-	if err := ensureKeys(privKeyPath, pubKeyPath); err != nil {
-		log.Fatalf("failed to ensure keys: %v", err)
-	}
+
 
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
@@ -227,43 +207,4 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 	}
 }
 
-func ensureKeys(privPath, pubPath string) error {
-	if _, err := os.Stat(privPath); err == nil {
-		return nil
-	}
 
-	if err := os.MkdirAll(filepath.Dir(privPath), 0755); err != nil {
-		return err
-	}
-
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return err
-	}
-
-	privBytes, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return err
-	}
-
-	privPem := pem.EncodeToMemory(&pem.Block{
-		Type:  "PRIVATE KEY",
-		Bytes: privBytes,
-	})
-
-	if err := os.WriteFile(privPath, privPem, 0600); err != nil {
-		return err
-	}
-
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		return err
-	}
-
-	pubBytes := ssh.MarshalAuthorizedKey(sshPub)
-	if err := os.WriteFile(pubPath, pubBytes, 0644); err != nil {
-		return err
-	}
-
-	return nil
-}

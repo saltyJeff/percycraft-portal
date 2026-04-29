@@ -15,6 +15,7 @@ type Config struct {
 	SSHHostPrivateKeyPath string `toml:"ssh-host-private-key-path"`
 	SSHHostPublicKeyPath  string `toml:"ssh-host-public-key-path"`
 	BcryptCost            int    `toml:"bcrypt-cost"`
+	JavaPath              string `toml:"java-path"`
 }
 
 func LoadConfig(path string) (*Config, error) {
