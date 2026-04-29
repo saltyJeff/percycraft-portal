@@ -184,4 +184,3 @@ func initDatabase(serverPath string) (*sql.DB, error) {
 	logger.Info("Database is ready")
 	return db, nil
 }
-

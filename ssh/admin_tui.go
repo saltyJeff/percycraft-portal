@@ -239,4 +239,3 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 		}
 	}
 }
-
