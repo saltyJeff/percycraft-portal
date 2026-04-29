@@ -1,54 +1,55 @@
 package main
 
 import (
-	"bufio"
 	"database/sql"
 	"fmt"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/term"
 )
 
 func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int) {
-	scanner := bufio.NewScanner(ch)
+	t := term.NewTerminal(ch, "")
 
-	ch.Write([]byte("--- Percycraft Portal User Enrollment ---\r\n"))
+	t.Write([]byte("--- Percycraft Portal User Enrollment ---\r\n"))
 
-	ch.Write([]byte("Enter desired username: "))
-	if !scanner.Scan() {
+	t.SetPrompt("Enter desired username: ")
+	username, err := t.ReadLine()
+	if err != nil {
 		return
 	}
-	username := strings.TrimSpace(scanner.Text())
+	username = strings.TrimSpace(username)
 
-	ch.Write([]byte("Enter desired password: "))
-	if !scanner.Scan() {
+	password, err := t.ReadPassword("Enter desired password: ")
+	if err != nil {
 		return
 	}
-	password := strings.TrimSpace(scanner.Text())
+	password = strings.TrimSpace(password)
 
 	if username == "" || password == "" {
-		ch.Write([]byte("\r\nError: Username and password cannot be empty.\r\n"))
+		t.Write([]byte("\r\nError: Username and password cannot be empty.\r\n"))
 		return
 	}
 
 	// Check duplicate in DB
 	var exists int
-	err := db.QueryRow("SELECT COUNT(*) FROM users WHERE username = ?", username).Scan(&exists)
+	err = db.QueryRow("SELECT COUNT(*) FROM users WHERE username = ?", username).Scan(&exists)
 	if err != nil {
-		ch.Write([]byte(fmt.Sprintf("\r\nDatabase error: %v\r\n", err)))
+		t.Write([]byte(fmt.Sprintf("\r\nDatabase error: %v\r\n", err)))
 		return
 	}
 
 	if exists > 0 {
-		ch.Write([]byte("\r\nRejected: Username already taken.\r\n"))
+		t.Write([]byte("\r\nRejected: Username already taken.\r\n"))
 		return
 	}
 
 	// Hash password
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
-		ch.Write([]byte(fmt.Sprintf("\r\nBcrypt error: %v\r\n", err)))
+		t.Write([]byte(fmt.Sprintf("\r\nBcrypt error: %v\r\n", err)))
 		return
 	}
 
@@ -56,12 +57,12 @@ func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int) {
 	_, err = db.Exec("INSERT INTO users (username, password_hash) VALUES (?, ?)", username, string(hash))
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			ch.Write([]byte("\r\nRejected: Username already taken.\r\n"))
+			t.Write([]byte("\r\nRejected: Username already taken.\r\n"))
 			return
 		}
-		ch.Write([]byte(fmt.Sprintf("\r\nDatabase error: %v\r\n", err)))
+		t.Write([]byte(fmt.Sprintf("\r\nDatabase error: %v\r\n", err)))
 		return
 	}
 
-	ch.Write([]byte("\r\nSuccess: Enrollment complete!\r\n"))
+	t.Write([]byte("\r\nSuccess: Enrollment complete!\r\n"))
 }
