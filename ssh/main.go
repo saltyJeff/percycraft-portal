@@ -80,6 +80,28 @@ func main() {
 					}, nil
 				}
 			}
+
+			// Check database for users
+			var passHash string
+			err := db.QueryRow("SELECT password_hash FROM users WHERE username = ?", user).Scan(&passHash)
+			if err == nil {
+				err = bcrypt.CompareHashAndPassword([]byte(passHash), pass)
+				if err == nil {
+					logger.Info("user authenticated successfully from database", "username", user)
+					return &ssh.Permissions{
+						Extensions: map[string]string{
+							"role": "user",
+						},
+					}, nil
+				} else {
+					logger.Error("bcrypt comparison failed for database user", "username", user, "error", err)
+				}
+			} else if err == sql.ErrNoRows {
+				logger.Warn("user not found in database", "username", user)
+			} else {
+				logger.Error("database query failed in password callback", "error", err)
+			}
+
 			return nil, fmt.Errorf("invalid credentials")
 		},
 	}
@@ -128,7 +150,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
-			if role == "admin" {
+			if role == "admin" || role == "user" {
 				var payload struct {
 					DestAddr   string
 					DestPort   uint32
