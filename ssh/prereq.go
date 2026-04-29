@@ -54,11 +54,12 @@ func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
 
 	p.Set("server-port", strconv.Itoa(MINECRAFT_PORT))
 	p.Set("rcon.port", strconv.Itoa(RCON_PORT))
-	p.Set("rcon-port", strconv.Itoa(RCON_PORT))
 	p.Set("rcon.password", RCON_PASSWORD)
-	p.Set("rcon-password", RCON_PASSWORD)
 	p.Set("enable-rcon", "true")
-	p.Set("rcon-enable", "true")
+
+	p.Delete("rcon-port")
+	p.Delete("rcon-password")
+	p.Delete("rcon-enable")
 
 	f, err := os.Create(spPath)
 	if err != nil {
