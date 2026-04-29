@@ -6,7 +6,12 @@
     <title>PercyCraft WebDAV Client</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.3/ace.js"></script>
+    <script src="
+https://cdn.jsdelivr.net/npm/ace-builds@1.43.6/src-min-noconflict/ace.min.js
+"></script>
+    <link href="
+https://cdn.jsdelivr.net/npm/ace-builds@1.43.6/css/ace.min.css
+" rel="stylesheet">
     <style>
         :root {
             --bg-color: #0f172a;
@@ -45,7 +50,8 @@
             letter-spacing: -0.02em;
         }
 
-        #main-view, #editor-view {
+        #main-view,
+        #editor-view {
             max-width: 1200px;
             margin: 0 auto;
             background: var(--panel-bg);
@@ -59,8 +65,15 @@
         }
 
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .controls {
@@ -69,9 +82,9 @@
             align-items: center;
             margin-bottom: 25px;
             padding: 15px 20px;
-            background: rgba(0,0,0,0.25);
+            background: rgba(0, 0, 0, 0.25);
             border-radius: 12px;
-            border: 1px solid rgba(255,255,255,0.05);
+            border: 1px solid rgba(255, 255, 255, 0.05);
         }
 
         .path-display {
@@ -115,7 +128,7 @@
             transform: translateY(-1px);
             box-shadow: 0 6px 8px -1px rgba(0, 0, 0, 0.15), 0 3px 6px -1px rgba(0, 0, 0, 0.1);
         }
-        
+
         button:active {
             transform: translateY(0);
         }
@@ -126,19 +139,19 @@
             color: var(--danger);
             box-shadow: none;
         }
-        
+
         button.btn-delete:hover {
             background: var(--danger);
             color: white;
             box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);
         }
-        
+
         .upload-wrapper {
             position: relative;
             overflow: hidden;
             display: inline-block;
         }
-        
+
         .upload-wrapper input[type=file] {
             position: absolute;
             left: 0;
@@ -155,7 +168,8 @@
             margin-top: 10px;
         }
 
-        th, td {
+        th,
+        td {
             padding: 14px 16px;
             text-align: left;
             border-bottom: 1px solid var(--border);
@@ -171,13 +185,18 @@
             user-select: none;
             transition: background 0.2s;
         }
-        
+
         th:hover {
             background: rgba(0, 0, 0, 0.3);
         }
 
-        th:first-child { border-top-left-radius: 12px; }
-        th:last-child { border-top-right-radius: 12px; }
+        th:first-child {
+            border-top-left-radius: 12px;
+        }
+
+        th:last-child {
+            border-top-right-radius: 12px;
+        }
 
         tbody tr {
             transition: background 0.2s ease, transform 0.1s ease;
@@ -208,7 +227,7 @@
             align-items: center;
             gap: 6px;
         }
-        
+
         .sortable:hover {
             color: #e2e8f0;
         }
@@ -226,7 +245,7 @@
             resize: horizontal;
             min-width: 50px;
         }
-        
+
         /* Editor styling */
         #editor {
             border-radius: 8px;
@@ -234,14 +253,14 @@
             border: 1px solid var(--border) !important;
             box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.2);
         }
-        
+
         .editor-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 20px;
         }
-        
+
         .editor-header h3 {
             margin: 0;
             font-weight: 500;
@@ -261,12 +280,21 @@
             </div>
             <div class="actions-group">
                 <button id="btn-refresh">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                        </path>
+                    </svg>
                     Refresh
                 </button>
                 <div class="upload-wrapper">
                     <button>
-                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                            xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                        </svg>
                         Upload
                     </button>
                     <input type="file" id="file-upload">
@@ -280,7 +308,8 @@
             </thead>
             <tbody id="file-list">
                 <tr>
-                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 40px;">Loading contents...</td>
+                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 40px;">Loading
+                        contents...</td>
                 </tr>
             </tbody>
         </table>
@@ -291,10 +320,14 @@
             <h3 id="editor-legend">Editing File</h3>
             <div class="actions-group">
                 <button id="btn-save" style="background: var(--success);">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                        xmlns="http://www.w3.org/2000/svg" style="margin-right: 6px;">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                    </svg>
                     Save
                 </button>
-                <button id="btn-cancel" style="background: transparent; border: 1px solid var(--border);">Cancel</button>
+                <button id="btn-cancel"
+                    style="background: transparent; border: 1px solid var(--border);">Cancel</button>
             </div>
         </div>
         <div id="editor" style="height: 600px; width: 100%;"></div>
@@ -323,7 +356,7 @@
         $(function () {
             aceEditor = ace.edit("editor");
             aceEditor.setTheme("ace/theme/twilight");
-            
+
             setupEventBindings();
             handleUrlState();
         });
@@ -337,7 +370,7 @@
             $('#btn-save').on('click', saveFile);
             $('#btn-cancel').on('click', () => closeEditor(true));
 
-            $('#table-header').on('click', '.sortable', function() {
+            $('#table-header').on('click', '.sortable', function () {
                 const field = $(this).data('sort');
                 if (sortField === field) {
                     sortOrder = sortOrder === 'asc' ? 'desc' : 'asc';
@@ -411,7 +444,7 @@
             }
 
             const url = sanitizePath(WEBDAV_BASE + currentPath);
-            
+
             $('#file-list').html(`<tr><td colspan="${columns.length}" style="text-align:center; padding: 40px; color: var(--text-muted);">Loading contents...</td></tr>`);
 
             return $.ajax({
@@ -615,7 +648,7 @@
         function sortItems() {
             currentItems.sort((a, b) => {
                 if (a.isCol !== b.isCol) return a.isCol ? -1 : 1;
-                
+
                 let valA, valB;
                 if (sortField === 'name') {
                     valA = a.name.toLowerCase();
@@ -627,7 +660,7 @@
                     valA = a.rawTime;
                     valB = b.rawTime;
                 }
-                
+
                 if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
                 if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
                 return 0;
@@ -686,7 +719,7 @@
                         columns.splice(idx, 0, movedCol);
                         renderTable();
                     });
-                
+
                 let contentHtml = `<div class="resizer" style="width: ${col.width};">`;
                 if (col.sortable) {
                     let iconHtml = '';
@@ -698,7 +731,7 @@
                     contentHtml += `<span>${col.label}</span>`;
                 }
                 contentHtml += `</div>`;
-                
+
                 $th.html(contentHtml);
                 $trHead.append($th);
             });
@@ -763,7 +796,7 @@
                     }
                     else if (col.id === 'actions') {
                         const $actionGroup = $('<div>').addClass('actions-group');
-                        
+
                         if (!item.isCol) {
                             $('<button>')
                                 .html('<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg> <span style="margin-left:4px">DL</span>')
@@ -774,7 +807,7 @@
                                 .appendTo($actionGroup);
 
                             $('<button>')
-                                .html(item.isLikelyText 
+                                .html(item.isLikelyText
                                     ? '<svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg> <span style="margin-left:4px">Edit</span>'
                                     : '⚠️ Edit'
                                 )
@@ -791,7 +824,7 @@
                             .addClass('btn-delete')
                             .data('href', item.href)
                             .appendTo($actionGroup);
-                            
+
                         $td.append($actionGroup);
                     }
                     $tr.append($td);
