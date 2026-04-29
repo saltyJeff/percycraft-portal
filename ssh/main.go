@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync"
 
 	"database/sql"
 
@@ -18,32 +17,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
-
-var (
-	forwardingPortsMu sync.Mutex
-	forwardingPorts   = make(map[string][]int)
-)
-
-func addForwardingPort(username string, port int) {
-	forwardingPortsMu.Lock()
-	defer forwardingPortsMu.Unlock()
-	forwardingPorts[username] = append(forwardingPorts[username], port)
-}
-
-func removeForwardingPort(username string, port int) {
-	forwardingPortsMu.Lock()
-	defer forwardingPortsMu.Unlock()
-	ports := forwardingPorts[username]
-	for i, p := range ports {
-		if p == port {
-			forwardingPorts[username] = append(ports[:i], ports[i+1:]...)
-			break
-		}
-	}
-	if len(forwardingPorts[username]) == 0 {
-		delete(forwardingPorts, username)
-	}
-}
 
 func main() {
 	var serverPath string
@@ -171,6 +144,9 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 		return
 	}
 
+	tracker.RegisterConnection(sshConn.User(), sshConn)
+	defer tracker.UnregisterConnection(sshConn.User(), sshConn)
+
 	go ssh.DiscardRequests(reqs)
 
 	role := sshConn.Permissions.Extensions["role"]
@@ -232,8 +208,8 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	}
 
 	if localPort != 0 {
-		addForwardingPort(username, localPort)
-		defer removeForwardingPort(username, localPort)
+		tracker.AddForwardingPort(username, localPort)
+		defer tracker.RemoveForwardingPort(username, localPort)
 	}
 
 	errCh := make(chan error, 2)

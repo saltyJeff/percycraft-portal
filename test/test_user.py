@@ -180,5 +180,79 @@ class TestUserServer(unittest.TestCase):
             if os.path.exists(askpass_user):
                 os.remove(askpass_user)
 
+    def test_03_enrolled_user_reconnect_disconnects_previous(self):
+        # First enroll a new user
+        import uuid
+        import random
+        import string
+        
+        username = f"user_{uuid.uuid4().hex[:8]}"
+        password = ''.join(random.choices(string.ascii_letters + string.digits, k=12))
+        
+        askpass_enroll = self.create_askpass("enroll", f"askpass_enroll_{username}.bat")
+        env_enroll = os.environ.copy()
+        env_enroll["SSH_ASKPASS"] = askpass_enroll
+        env_enroll["SSH_ASKPASS_REQUIRE"] = "force"
+        
+        ssh_enroll_cmd = [
+            "ssh", "-p", "2222", 
+            "-T",
+            "-o", "StrictHostKeyChecking=no", 
+            "-o", "UserKnownHostsFile=NUL", 
+            "enroll@localhost"
+        ]
+        
+        proc_enroll = subprocess.Popen(ssh_enroll_cmd, env=env_enroll, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            stdout, stderr = proc_enroll.communicate(input=f"{username}\n{password}\n", timeout=10)
+            self.assertIn("Success: Enrollment complete!", stdout)
+        finally:
+            proc_enroll.kill()
+            proc_enroll.wait()
+            if os.path.exists(askpass_enroll):
+                os.remove(askpass_enroll)
+                
+        # Connect 1st session
+        askpass_user1 = self.create_askpass(password, f"askpass_user1_{username}.bat")
+        env_user1 = os.environ.copy()
+        env_user1["SSH_ASKPASS"] = askpass_user1
+        env_user1["SSH_ASKPASS_REQUIRE"] = "force"
+        
+        ssh_cmd1 = [
+            "ssh", "-p", "2222", 
+            "-N", 
+            "-o", "StrictHostKeyChecking=no", 
+            "-o", "UserKnownHostsFile=NUL", 
+            f"{username}@localhost"
+        ]
+        
+        proc1 = subprocess.Popen(ssh_cmd1, env=env_user1)
+        try:
+            time.sleep(1) # Give it a moment to connect
+            
+            # Connect 2nd session with same user
+            askpass_user2 = self.create_askpass(password, f"askpass_user2_{username}.bat")
+            env_user2 = os.environ.copy()
+            env_user2["SSH_ASKPASS"] = askpass_user2
+            env_user2["SSH_ASKPASS_REQUIRE"] = "force"
+            
+            proc2 = subprocess.Popen(ssh_cmd1, env=env_user2)
+            try:
+                time.sleep(1) # Give it a moment to take over
+                
+                # Check if first process was disconnected (terminated/closed)
+                self.assertIsNotNone(proc1.poll(), "First SSH connection should be terminated upon reconnection")
+            finally:
+                proc2.kill()
+                proc2.wait()
+                if os.path.exists(askpass_user2):
+                    os.remove(askpass_user2)
+        finally:
+            proc1.kill()
+            proc1.wait()
+            if os.path.exists(askpass_user1):
+                os.remove(askpass_user1)
+
 if __name__ == "__main__":
     unittest.main()
+
