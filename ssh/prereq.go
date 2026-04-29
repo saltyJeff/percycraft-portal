@@ -181,6 +181,23 @@ func initDatabase(serverPath string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("failed to initialize users table: %w", err)
 	}
+
+	// Safely add new columns if they don't exist
+	db.Exec(`ALTER TABLE users ADD COLUMN enrollment_ip TEXT`)
+	db.Exec(`ALTER TABLE users ADD COLUMN ssh_key TEXT`)
+
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS banned_ips (
+		ip TEXT PRIMARY KEY,
+		username TEXT
+	)`)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("failed to initialize banned_ips table: %w", err)
+	}
+
+	// Safely add username to banned_ips if it doesn't exist
+	db.Exec(`ALTER TABLE banned_ips ADD COLUMN username TEXT`)
+
 	logger.Info("Database is ready")
 	return db, nil
 }

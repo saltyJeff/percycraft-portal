@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -123,6 +124,23 @@ func main() {
 
 			return nil, fmt.Errorf("invalid credentials")
 		},
+		PublicKeyCallback: func(c ssh.ConnMetadata, pubKey ssh.PublicKey) (*ssh.Permissions, error) {
+			user := c.User()
+			var sshKeyStr sql.NullString
+			err := db.QueryRow("SELECT ssh_key FROM users WHERE username = ?", user).Scan(&sshKeyStr)
+			if err == nil && sshKeyStr.Valid && sshKeyStr.String != "" {
+				allowedKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(sshKeyStr.String))
+				if err == nil && bytes.Equal(allowedKey.Marshal(), pubKey.Marshal()) {
+					logger.Info("user authenticated successfully with public key", "username", user)
+					return &ssh.Permissions{
+						Extensions: map[string]string{
+							"role": "user",
+						},
+					}, nil
+				}
+			}
+			return nil, fmt.Errorf("invalid public key")
+		},
 	}
 
 	privateBytes, err := os.ReadFile(privKeyPath)
@@ -197,7 +215,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, db, bcryptCost)
+			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -244,7 +262,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	<-errCh
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -254,10 +272,10 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "enroll" {
-				runEnrollFlow(ch, db, bcryptCost)
+				runEnrollFlow(ch, db, bcryptCost, remoteAddr)
 				return
 			} else if role == "admin" {
-				runAdminTUI(ch)
+				runAdminTUI(ch, db)
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
@@ -271,7 +289,7 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 					ch.Write([]byte("Minecraft server is CLOSED\n"))
 				}
 
-				io.Copy(io.Discard, ch)
+				runUserTUI(ch, db, username)
 				return
 			}
 		default:

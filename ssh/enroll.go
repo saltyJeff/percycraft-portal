@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -11,11 +12,25 @@ import (
 	"golang.org/x/term"
 )
 
-func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int) {
+func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Addr) {
 	logger := slog.With("module", "enrollment")
 	logger.Info("Starting enrollment session")
 
 	t := term.NewTerminal(ch, "")
+
+	remoteIP := remoteAddr.String()
+	if ip, _, err := net.SplitHostPort(remoteIP); err == nil {
+		remoteIP = ip
+	}
+
+	// Check if banned
+	var banned int
+	err := db.QueryRow("SELECT COUNT(*) FROM banned_ips WHERE ip = ?", remoteIP).Scan(&banned)
+	if err == nil && banned > 0 {
+		logger.Warn("Enrollment rejected: IP is banned", "ip", remoteIP)
+		t.Write([]byte("\r\nRejected: Your IP is banned from enrolling.\r\n"))
+		return
+	}
 
 	t.Write([]byte("--- Percycraft Portal User Enrollment ---\r\n"))
 
@@ -64,7 +79,7 @@ func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int) {
 	}
 
 	// Insert
-	_, err = db.Exec("INSERT INTO users (username, password_hash) VALUES (?, ?)", username, string(hash))
+	_, err = db.Exec("INSERT INTO users (username, password_hash, enrollment_ip) VALUES (?, ?, ?)", username, string(hash), remoteIP)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			logger.Warn("Enrollment rejected: Username already taken", "username", username)
