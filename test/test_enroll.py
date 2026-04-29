@@ -1,3 +1,4 @@
+import consts
 import os
 import uuid
 import random
@@ -26,9 +27,9 @@ class TestEnrollFlow(unittest.TestCase):
     def setUpClass(cls):
         cls.test_dir = os.path.abspath(os.path.dirname(__file__))
         cls.server_proc = start_server(cls.test_dir)
-        if not wait_for_port(2222):
+        if not wait_for_port(consts.SSH_PORT):
             kill_proc_tree(cls.server_proc)
-            raise RuntimeError("SSH server failed to start on port 2222")
+            raise RuntimeError("SSH server failed to start on port consts.SSH_PORT")
 
     @classmethod
     def tearDownClass(cls):

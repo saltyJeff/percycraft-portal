@@ -1,3 +1,4 @@
+import consts
 import os
 import socket
 import unittest
@@ -13,10 +14,10 @@ class TestSSHServer(unittest.TestCase):
     def setUpClass(cls):
         cls.test_dir = os.path.abspath(os.path.dirname(__file__))
         cls.server_proc = start_server(cls.test_dir)
-        if not wait_for_port(2222):
+        if not wait_for_port(consts.SSH_PORT):
             kill_proc_tree(cls.server_proc)
-            raise RuntimeError("SSH server failed to start on port 2222")
-        cls.dummy_s = start_dummy_listener(25565)
+            raise RuntimeError("SSH server failed to start on port consts.SSH_PORT")
+        cls.dummy_s = start_dummy_listener(consts.MINECRAFT_PORT)
 
     @classmethod
     def tearDownClass(cls):
@@ -27,11 +28,11 @@ class TestSSHServer(unittest.TestCase):
         fwd_proc = ssh(
             username="jeff", password="jeff",
             test_dir=self.test_dir,
-            fwd_ports=[(25566, 25565)],
+            fwd_ports=[(25566, consts.MINECRAFT_PORT)],
             capture=False,
         )
         try:
-            self.assertTrue(wait_for_port(25566), "Admin should be able to forward port 25565")
+            self.assertTrue(wait_for_port(25566), "Admin should be able to forward port consts.MINECRAFT_PORT")
         finally:
             ssh_close(fwd_proc)
 
@@ -39,7 +40,7 @@ class TestSSHServer(unittest.TestCase):
         fwd_proc = ssh(
             username="jeff", password="jeff",
             test_dir=self.test_dir,
-            fwd_ports=[(8081, 8080)],
+            fwd_ports=[(8081, consts.HTTP_PORT)],
             capture=False,
         )
         try:
@@ -58,7 +59,7 @@ class TestSSHServer(unittest.TestCase):
         fwd_proc = ssh(
             username="enroll", password="enroll",
             test_dir=self.test_dir,
-            fwd_ports=[(25566, 25565)],
+            fwd_ports=[(25566, consts.MINECRAFT_PORT)],
             capture=False,
         )
         try:
@@ -67,7 +68,7 @@ class TestSSHServer(unittest.TestCase):
                 with socket.create_connection(("127.0.0.1", 25566), timeout=2) as s:
                     s.sendall(b"hello")
                     data = s.recv(1024)
-                    self.assertFalse(data, "Enroll user should not forward port 25565")
+                    self.assertFalse(data, "Enroll user should not forward port consts.MINECRAFT_PORT")
             except (ConnectionResetError, ConnectionAbortedError, socket.timeout):
                 pass
         finally:

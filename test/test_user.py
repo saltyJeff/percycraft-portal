@@ -1,3 +1,4 @@
+import consts
 import os
 import socket
 import time
@@ -30,10 +31,10 @@ class TestUserServer(unittest.TestCase):
     def setUpClass(cls):
         cls.test_dir = os.path.abspath(os.path.dirname(__file__))
         cls.server_proc = start_server(cls.test_dir)
-        if not wait_for_port(2222):
+        if not wait_for_port(consts.SSH_PORT):
             kill_proc_tree(cls.server_proc)
-            raise RuntimeError("SSH server failed to start on port 2222")
-        cls.dummy_s = start_dummy_listener(25565)
+            raise RuntimeError("SSH server failed to start on port consts.SSH_PORT")
+        cls.dummy_s = start_dummy_listener(consts.MINECRAFT_PORT)
 
     @classmethod
     def tearDownClass(cls):
@@ -45,13 +46,13 @@ class TestUserServer(unittest.TestCase):
         fwd_proc = ssh(
             username=username, password=password,
             test_dir=self.test_dir,
-            fwd_ports=[(25567, 25565)],
+            fwd_ports=[(25567, consts.MINECRAFT_PORT)],
             capture=False,
         )
         try:
             self.assertTrue(
                 wait_for_port(25567),
-                f"Enrolled user {username} should be able to forward port 25565",
+                f"Enrolled user {username} should be able to forward port consts.MINECRAFT_PORT",
             )
         finally:
             ssh_close(fwd_proc)
@@ -61,7 +62,7 @@ class TestUserServer(unittest.TestCase):
         fwd_proc = ssh(
             username=username, password=password,
             test_dir=self.test_dir,
-            fwd_ports=[(8082, 8080)],
+            fwd_ports=[(8082, consts.HTTP_PORT)],
             capture=False,
         )
         try:

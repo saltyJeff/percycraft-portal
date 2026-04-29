@@ -5,11 +5,22 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"golang.org/x/net/webdav"
 )
 
 // StartHTTPServer starts the HTTP server on HTTP_PORT.
-func StartHTTPServer() {
+func StartHTTPServer(serverPath string) {
 	go func() {
+		wdHandler := &webdav.Handler{
+			Prefix:     "/webdav",
+			FileSystem: webdav.Dir(serverPath),
+			LockSystem: webdav.NewMemLS(),
+		}
+
+		http.HandleFunc("/webdav/", func(w http.ResponseWriter, r *http.Request) {
+			wdHandler.ServeHTTP(w, r)
+		})
 		http.HandleFunc("/minecraft-tunnels", func(w http.ResponseWriter, r *http.Request) {
 			stats := tracker.GetUserStats()
 			resp := make(map[string]int)

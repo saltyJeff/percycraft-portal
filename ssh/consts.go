@@ -4,6 +4,6 @@ const (
 	MINECRAFT_PORT = 25565
 	RCON_PORT      = 25575
 	RCON_PASSWORD  = "pass"
-	HTTP_PORT      = 25576
-	WEBDAV_PORT    = 8080
+	HTTP_PORT      = 8080
+	SSH_PORT       = 2222
 )

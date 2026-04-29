@@ -1,3 +1,4 @@
+import consts
 """
 Shared test helpers for percycraft-portal integration tests.
 """
@@ -10,7 +11,7 @@ import tempfile
 from typing import Optional
 
 
-SSH_PORT = 2222
+SSH_PORT = consts.SSH_PORT
 
 
 # ---------------------------------------------------------------------------
@@ -22,7 +23,7 @@ def kill_proc_tree(proc: subprocess.Popen) -> None:
 
     On Windows, plain kill() only sends TerminateProcess to the direct
     child; Java (spawned by the Go binary) is left orphaned and keeps
-    port 25565 bound across test runs. taskkill /F /T kills the whole job.
+    port consts.MINECRAFT_PORT bound across test runs. taskkill /F /T kills the whole job.
     """
     try:
         subprocess.run(

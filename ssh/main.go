@@ -52,7 +52,7 @@ func main() {
 		os.Exit(0)
 	}()
 
-	StartHTTPServer()
+	StartHTTPServer(serverPath)
 
 	logger := slog.With("module", "server")
 

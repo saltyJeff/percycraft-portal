@@ -22,16 +22,6 @@ This repo provides the SSH Proxy and plugin.
 
 ## Admin Flow
 Admins can start the SSH server with a provided admin user/password. Once they login, they have access to a full-power terminal UI that can do the following:
-
-- start/stop the server
-- access the server's management port via the RCON protocol
-- view the server process' STDOUT/STDERR streams
-- list all users, ban IP addresses from creating new users, and delete users
-- open WebDAV webpage for the minecraft server's folder
-- view uptime, server logs, etc.
-
-## Admin TUI Commands
-Once logged in as an admin user, the following commands are available in the TUI:
 - `users`: List all active users, their ports, and connection time.
 - `kick <user>`: Terminate the SSH connection for the specified user.
 - `stop`: Stop the Minecraft server.
@@ -54,7 +44,7 @@ MC servers will be executed in offline mode. If the player connects with an auth
 
 ## HTTP API
 
-The portal exposes a small HTTP server on port **25576** (localhost-only) for the Minecraft plugin to consume.
+The portal exposes a small HTTP server on port **8080** (localhost-only) for the Minecraft plugin to consume, as well as providing a WebDAV interface.
 
 ### `GET /minecraft-tunnels`
 
@@ -74,3 +64,7 @@ A username only appears in the response while a port-forward to port **25565** i
 - Value: ephemeral local port on the server side of the TCP tunnel (non-zero)
 
 The plugin uses this to decide whether to allow or deny a player's connection: if the player's username is present, they have an authenticated SSH tunnel active.
+
+### `ANY /webdav/*`
+
+Provides a WebDAV interface that serves only the folder passed as the `--server-path` CLI argument. This allows for remote management of the Minecraft server's files via WebDAV clients.
