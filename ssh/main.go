@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"database/sql"
+
 	_ "modernc.org/sqlite"
 
 	"golang.org/x/crypto/bcrypt"
@@ -139,10 +140,10 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 					continue
 				}
 
-				if payload.DestPort == 25565 {
+				if payload.DestPort == MINECRAFT_PORT {
 					go handleForward(newChannel, payload.DestAddr, payload.DestPort)
 				} else {
-					newChannel.Reject(ssh.Prohibited, "only port 25565 is allowed")
+					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("only port %d is allowed", MINECRAFT_PORT))
 				}
 			} else {
 				newChannel.Reject(ssh.Prohibited, "port forwarding not allowed")
