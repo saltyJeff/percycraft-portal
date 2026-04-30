@@ -141,9 +141,9 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
 
 				if MCManager.IsRunning() {
-					ch.Write([]byte(fmt.Sprintf("Minecraft server is RUNNING (Uptime: %s)\r\n", MCManager.GetUptime())))
+					ch.Write([]byte(fmt.Sprintf("%s (Uptime: %s)\r\n", StatusRunning, MCManager.GetUptime())))
 				} else {
-					ch.Write([]byte("Minecraft server is STOPPED\r\n"))
+					ch.Write([]byte(StatusStopped + "\r\n"))
 				}
 
 				ch.Write([]byte("Session active for port forwarding.\r\n"))

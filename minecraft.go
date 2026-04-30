@@ -11,6 +11,12 @@ import (
 	"github.com/gorcon/rcon"
 )
 
+const (
+	StatusRunning = "Minecraft server is RUNNING"
+	StatusStopped = "Minecraft server is STOPPED"
+	StatusCrashed = "Minecraft server is CRASHED"
+)
+
 type MinecraftManager struct {
 	mu         sync.Mutex
 	cmd        *exec.Cmd
@@ -65,7 +71,7 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 
 	m.startTime = time.Now()
 	m.running = true
-	m.broadcastStatus("Minecraft server is RUNNING")
+	m.broadcastStatus(StatusRunning)
 
 	go func() {
 		err := m.cmd.Wait()
@@ -80,9 +86,9 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 			if exitErr, ok := err.(*exec.ExitError); ok {
 				exitCode = exitErr.ExitCode()
 			}
-			m.broadcastStatus(fmt.Sprintf("Minecraft server is CRASHED (%d)", exitCode))
+			m.broadcastStatus(fmt.Sprintf("%s (%d)", StatusCrashed, exitCode))
 		} else {
-			m.broadcastStatus("Minecraft server is STOPPED")
+			m.broadcastStatus(StatusStopped)
 		}
 	}()
 
