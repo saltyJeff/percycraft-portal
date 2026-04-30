@@ -54,7 +54,7 @@ func main() {
 	logger := slog.With("module", "server")
 
 	port := cfg.Port
-	
+
 	adminPasswordHash := cfg.AdminPassword
 	playerPasswordHash := cfg.PlayerPassword
 
@@ -130,11 +130,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config, cfg.BcryptCost)
+		go handleConnection(nConn, config, cfg.BcryptCost, port)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int, sshPort string) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -145,6 +145,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int) 
 	go ssh.DiscardRequests(reqs)
 
 	role := sshConn.Permissions.Extensions["role"]
+	notifier := make(chan string, 10)
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
@@ -161,7 +162,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int) 
 				}
 
 				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == HTTP_PORT) {
-					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort)
+					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort, notifier)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
 				}
@@ -173,14 +174,14 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int) 
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
+			go handleSession(ch, reqs, role, bcryptCost, sshConn.RemoteAddr(), sshConn.User(), notifier, sshPort)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
 	}
 }
 
-func handleForward(username string, newChan ssh.NewChannel, destAddr string, destPort uint32) {
+func handleForward(username string, newChan ssh.NewChannel, destAddr string, destPort uint32, notifier chan<- string) {
 	target := net.JoinHostPort(destAddr, strconv.Itoa(int(destPort)))
 	conn, err := net.Dial("tcp", target)
 	if err != nil {
@@ -195,6 +196,11 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	}
 	defer ch.Close()
 
+	select {
+	case notifier <- fmt.Sprintf("Port forward to %d established", destPort):
+	default:
+	}
+
 	go ssh.DiscardRequests(reqs)
 
 	errCh := make(chan error, 2)
@@ -208,9 +214,14 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	}()
 
 	<-errCh
+
+	select {
+	case notifier <- fmt.Sprintf("Port forward to %d closed", destPort):
+	default:
+	}
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcryptCost int, remoteAddr net.Addr, username string) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcryptCost int, remoteAddr net.Addr, username string, notifier <-chan string, sshPort string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -231,7 +242,21 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcrypt
 					ch.Write([]byte("Minecraft server is CLOSED\n"))
 				}
 
-				ch.Write([]byte("Session active for port forwarding. Press Ctrl+C to disconnect.\n"))
+				ch.Write([]byte("Session active for port forwarding.\r\n"))
+				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
+				ch.Write([]byte("Waiting for you to open a port forward...\r\n"))
+				ch.Write([]byte("If you didn't run this session with -L, make sure to exit and do so.\r\n"))
+				ch.Write([]byte(fmt.Sprintf("Command: ssh -L %d:localhost:%d %s@<this-ip> -p %s\r\n", MINECRAFT_PORT, MINECRAFT_PORT, username, sshPort)))
+				ch.Write([]byte("Then point your Minecraft client to 'localhost'.\r\n"))
+				ch.Write([]byte("Press CTRL+C to close.\r\n"))
+				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
+
+				go func() {
+					for msg := range notifier {
+						ch.Write([]byte(fmt.Sprintf("\r\n[Portal] %s\r\n", msg)))
+					}
+				}()
+
 				// Keep session open until client disconnects
 				io.Copy(io.Discard, ch)
 				return
