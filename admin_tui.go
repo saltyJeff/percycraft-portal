@@ -20,11 +20,22 @@ func runAdminTUI(connID string, ch ssh.Channel) {
 	t.Write([]byte("--- Percycraft Portal Admin TUI ---\r\n"))
 	t.Write([]byte("Type 'help' for available commands.\r\n"))
 
+	done := make(chan struct{})
+	defer close(done)
+
 	connObj := GetConnection(connID)
 	if connObj != nil {
 		go func() {
-			for msg := range connObj.WriteCh {
-				t.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
+			for {
+				select {
+				case msg, ok := <-connObj.WriteCh:
+					if !ok {
+						return
+					}
+					t.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
+				case <-done:
+					return
+				}
 			}
 		}()
 	}

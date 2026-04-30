@@ -133,6 +133,9 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 			req.Reply(true, nil)
 			if role == "admin" {
 				runAdminTUI(connID, ch)
+				// Send exit status 0
+				status := struct{ Status uint32 }{0}
+				ch.SendRequest("exit-status", false, ssh.Marshal(&status))
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
@@ -170,6 +173,8 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 					}
 					if strings.Contains(string(buf[:n]), "\x03") {
 						ch.Write([]byte("\r\nGoodbye.\r\n"))
+						status := struct{ Status uint32 }{0}
+						ch.SendRequest("exit-status", false, ssh.Marshal(&status))
 						return
 					}
 				}
