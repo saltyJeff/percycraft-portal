@@ -35,6 +35,8 @@ ssh-host-public-key-path = "./id_ed25519.pub"
 java-args = "-Xmx6g -XX:+UseZGC"
 ```
 
+I use [bcrypt.online](https://bcrypt.online/) to generate password hashes. You should be suspicious of using online services to generate your hashes though :D
+
 ## Usage
 ### Admin Access
 Log in to manage the server:
