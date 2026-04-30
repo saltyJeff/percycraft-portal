@@ -37,11 +37,21 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 		}
 	}()
 
-	username := sshConn.User()
+	var role Role
+	switch sshConn.User() {
+	case string(RoleAdmin):
+		role = RoleAdmin
+	case string(RolePlayer):
+		role = RolePlayer
+	default:
+		// This should be impossible due to PasswordCallback validation
+		nConn.Close()
+		return
+	}
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
-			if username == string(RoleAdmin) || username == string(RolePlayer) {
+			if role == RoleAdmin || role == RolePlayer {
 				var payload struct {
 					DestAddr   string
 					DestPort   uint32
@@ -53,7 +63,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 					continue
 				}
 
-				if validate_forward_connection(username, payload.DestAddr, payload.DestPort) {
+				if validate_forward_connection(role, payload.DestAddr, payload.DestPort) {
 					go handleForward(id, newChannel, payload.DestAddr, payload.DestPort)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to %s:%d is prohibited", payload.DestAddr, payload.DestPort))
@@ -66,7 +76,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 			if err != nil {
 				continue
 			}
-			go handleSession(id, ch, reqs, username, sshPort)
+			go handleSession(id, ch, reqs, role, sshPort)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -117,7 +127,7 @@ func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destP
 	}
 }
 
-func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, username string, sshPort string) {
+func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role Role, sshPort string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -130,11 +140,11 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, user
 			req.Reply(true, nil)
 		case "shell", "exec":
 			req.Reply(true, nil)
-			switch Role(username) {
+			switch role {
 			case RoleAdmin:
 				runAdminTUI(connID, ch)
 			case RolePlayer:
-				runPlayerTUI(connID, ch, username, sshPort)
+				runPlayerTUI(connID, ch, role, sshPort)
 			}
 			status := struct{ Status uint32 }{0}
 			ch.SendRequest("exit-status", false, ssh.Marshal(&status))
@@ -145,13 +155,13 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, user
 	}
 }
 
-func validate_forward_connection(username string, destAddr string, destPort uint32) bool {
+func validate_forward_connection(role Role, destAddr string, destPort uint32) bool {
 	if destAddr != "localhost" && destAddr != "127.0.0.1" {
 		slog.Warn("Rejected port forward: non-localhost destination", "destAddr", destAddr)
 		return false
 	}
 
-	switch Role(username) {
+	switch role {
 	case RolePlayer:
 		if destPort == MINECRAFT_PORT {
 			return true
@@ -162,7 +172,7 @@ func validate_forward_connection(username string, destAddr string, destPort uint
 		}
 	}
 
-	slog.Warn("Rejected port forward: prohibited port for username", "username", username, "destPort", destPort)
+	slog.Warn("Rejected port forward: prohibited port for role", "role", role, "destPort", destPort)
 	return false
 }
 
