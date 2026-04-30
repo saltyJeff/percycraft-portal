@@ -55,24 +55,6 @@ class TestSSHServer(unittest.TestCase):
         finally:
             ssh_close(fwd_proc)
 
-    def test_03_enroll_prohibited_port_forward(self):
-        fwd_proc = ssh(
-            username="enroll", password="enroll",
-            test_dir=self.test_dir,
-            fwd_ports=[(25566, consts.MINECRAFT_PORT)],
-            capture=False,
-        )
-        try:
-            self.assertTrue(wait_for_port(25566), "SSH client should bind local port 25566")
-            try:
-                with socket.create_connection(("127.0.0.1", 25566), timeout=2) as s:
-                    s.sendall(b"hello")
-                    data = s.recv(1024)
-                    self.assertFalse(data, "Enroll user should not forward port consts.MINECRAFT_PORT")
-            except (ConnectionResetError, ConnectionAbortedError, socket.timeout):
-                pass
-        finally:
-            ssh_close(fwd_proc)
 
 
 if __name__ == "__main__":

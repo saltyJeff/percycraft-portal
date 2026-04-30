@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,7 +14,7 @@ import (
 	"golang.org/x/term"
 )
 
-func runAdminTUI(ch ssh.Channel, db *sql.DB) {
+func runAdminTUI(ch ssh.Channel) {
 	t := term.NewTerminal(ch, "admin> ")
 	t.Write([]byte("--- Percycraft Portal Admin TUI ---\r\n"))
 	t.Write([]byte("Type 'help' for available commands.\r\n"))
@@ -40,11 +39,6 @@ func runAdminTUI(ch ssh.Channel, db *sql.DB) {
 		switch cmd {
 		case "help":
 			t.Write([]byte("Available commands:\r\n"))
-			t.Write([]byte("  connected   - List connected users, ports, and connection time\r\n"))
-			t.Write([]byte("  users       - List all registered users, enrollment IPs, and SSH key status\r\n"))
-			t.Write([]byte("  kick <user> - Terminate SSH connection and delete enrollment for a user\r\n"))
-			t.Write([]byte("  ban <user>  - Kick user and ban their enrollment IP\r\n"))
-			t.Write([]byte("  unban <user>- Unban the specified user's IP\r\n"))
 			t.Write([]byte("  stop        - Stop the Minecraft server\r\n"))
 			t.Write([]byte("  start       - Start the Minecraft server\r\n"))
 			t.Write([]byte("  restart     - Restart the Minecraft server\r\n"))
@@ -55,21 +49,6 @@ func runAdminTUI(ch ssh.Channel, db *sql.DB) {
 		case "exit", "quit":
 			t.Write([]byte("Goodbye.\r\n"))
 			return
-
-		case "connected":
-			printUserStats(t)
-
-		case "users":
-			handleUsersCommand(t, db)
-
-		case "kick":
-			handleKickCommand(t, db, parts)
-
-		case "ban":
-			handleBanCommand(t, db, parts)
-
-		case "unban":
-			handleUnbanCommand(t, db, parts)
 
 		case "stop":
 			if err := MCManager.Stop(); err != nil {
@@ -111,129 +90,6 @@ func runAdminTUI(ch ssh.Channel, db *sql.DB) {
 		default:
 			t.Write([]byte(fmt.Sprintf("Unknown command: %s. Type 'help' for available commands.\r\n", cmd)))
 		}
-	}
-}
-
-func handleUsersCommand(t *term.Terminal, db *sql.DB) {
-	rows, err := db.Query("SELECT username, enrollment_ip, ssh_key FROM users")
-	if err != nil {
-		t.Write([]byte(fmt.Sprintf("Database error: %v\r\n", err)))
-		return
-	}
-	defer rows.Close()
-
-	t.Write([]byte(fmt.Sprintf("%-15s %-10s %-20s %-10s\r\n", "USERNAME", "CONNECTED", "ENROLLMENT IP", "SSH KEY")))
-	t.Write([]byte(strings.Repeat("-", 60) + "\r\n"))
-
-	activeUsers := make(map[string]bool)
-	for _, stat := range tracker.GetUserStats() {
-		activeUsers[stat.Username] = true
-	}
-
-	for rows.Next() {
-		var username string
-		var ip sql.NullString
-		var sshKey sql.NullString
-
-		if err := rows.Scan(&username, &ip, &sshKey); err != nil {
-			continue
-		}
-
-		connected := "No"
-		if activeUsers[username] {
-			connected = "Yes"
-		}
-
-		ipStr := "Unknown"
-		if ip.Valid && ip.String != "" {
-			ipStr = ip.String
-		}
-
-		hasKey := "No"
-		if sshKey.Valid && sshKey.String != "" {
-			hasKey = "Yes"
-		}
-
-		t.Write([]byte(fmt.Sprintf("%-15s %-10s %-20s %-10s\r\n", username, connected, ipStr, hasKey)))
-	}
-}
-
-func handleKickCommand(t *term.Terminal, db *sql.DB, parts []string) {
-	if len(parts) < 2 {
-		t.Write([]byte("Usage: kick <username>\r\n"))
-		return
-	}
-	username := parts[1]
-
-	kicked := tracker.KickUser(username)
-
-	res, err := db.Exec("DELETE FROM users WHERE username = ?", username)
-	rowsAffected, _ := res.RowsAffected()
-
-	if kicked || (err == nil && rowsAffected > 0) {
-		t.Write([]byte(fmt.Sprintf("Kicked user %s and deleted enrollment.\r\n", username)))
-	} else {
-		t.Write([]byte(fmt.Sprintf("User not found: %s\r\n", username)))
-	}
-}
-
-func handleBanCommand(t *term.Terminal, db *sql.DB, parts []string) {
-	if len(parts) < 2 {
-		t.Write([]byte("Usage: ban <username>\r\n"))
-		return
-	}
-	username := parts[1]
-
-	var ip sql.NullString
-	err := db.QueryRow("SELECT enrollment_ip FROM users WHERE username = ?", username).Scan(&ip)
-
-	kicked := tracker.KickUser(username)
-	res, delErr := db.Exec("DELETE FROM users WHERE username = ?", username)
-	rowsAffected, _ := res.RowsAffected()
-
-	if err == sql.ErrNoRows && !kicked && (delErr != nil || rowsAffected == 0) {
-		t.Write([]byte(fmt.Sprintf("User not found: %s\r\n", username)))
-		return
-	}
-
-	if ip.Valid && ip.String != "" {
-		_, err := db.Exec("INSERT OR REPLACE INTO banned_ips (ip, username) VALUES (?, ?)", ip.String, username)
-		if err != nil {
-			t.Write([]byte(fmt.Sprintf("Error banning IP: %v\r\n", err)))
-		} else {
-			t.Write([]byte(fmt.Sprintf("Kicked user %s, deleted enrollment, and banned IP %s.\r\n", username, ip.String)))
-		}
-	} else {
-		t.Write([]byte(fmt.Sprintf("Kicked user %s and deleted enrollment, but no IP was recorded to ban.\r\n", username)))
-	}
-}
-
-func handleUnbanCommand(t *term.Terminal, db *sql.DB, parts []string) {
-	if len(parts) < 2 {
-		t.Write([]byte("Usage: unban <username>\r\n"))
-		return
-	}
-	username := parts[1]
-
-	// This implies we need the IP to unban. Wait, "unban <user>"
-	// The problem is we deleted the user and only saved the IP in banned_ips. We don't have the username mapping in banned_ips!
-	// If the user was deleted, we can't look up their IP from `users` table anymore.
-	// We might need to store username in banned_ips, or ask for "unban <ip>".
-	// The README says "unban <user>: Unbans the specified user and their associated IP."
-	// Let's modify banned_ips to include username: `ip TEXT PRIMARY KEY, username TEXT`
-	// Actually, let me just unban by username from the banned_ips table!
-
-	res, err := db.Exec("DELETE FROM banned_ips WHERE username = ?", username)
-	if err != nil {
-		t.Write([]byte(fmt.Sprintf("Error unbanning: %v\r\n", err)))
-		return
-	}
-
-	rowsAffected, _ := res.RowsAffected()
-	if rowsAffected > 0 {
-		t.Write([]byte(fmt.Sprintf("Unbanned user %s's IP.\r\n", username)))
-	} else {
-		t.Write([]byte(fmt.Sprintf("No ban found for user: %s\r\n", username)))
 	}
 }
 

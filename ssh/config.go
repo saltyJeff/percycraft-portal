@@ -9,7 +9,7 @@ import (
 
 type Config struct {
 	Port                  string `toml:"port"`
-	EnrollmentPassword    string `toml:"enrollment-password"`
+	PlayerPassword        string `toml:"player-password"`
 	AdminPassword         string `toml:"admin-password"`
 	SSHHostPrivateKeyPath string `toml:"ssh-host-private-key-path"`
 	SSHHostPublicKeyPath  string `toml:"ssh-host-public-key-path"`
@@ -43,8 +43,8 @@ func (c *Config) Validate() error {
 	if c.Port == "" {
 		return fmt.Errorf("missing required property: port")
 	}
-	if c.EnrollmentPassword == "" {
-		return fmt.Errorf("missing required property: enrollment-password")
+	if c.PlayerPassword == "" {
+		return fmt.Errorf("missing required property: player-password")
 	}
 	if c.AdminPassword == "" {
 		return fmt.Errorf("missing required property: admin-password")

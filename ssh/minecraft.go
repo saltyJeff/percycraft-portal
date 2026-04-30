@@ -63,8 +63,6 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	m.startTime = time.Now()
 	m.running = true
 
-	tracker.Broadcast("Minecraft server is UP (Uptime: 0s)\n")
-
 	go func() {
 		err := m.cmd.Wait()
 		m.mu.Lock()
@@ -73,7 +71,6 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 		m.mu.Unlock()
 
 		m.logger.Info("Minecraft server stopped", "error", err)
-		tracker.Broadcast("Minecraft server is CLOSED\n")
 	}()
 
 	return nil

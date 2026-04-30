@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -12,11 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"database/sql"
 	"os/signal"
 	"syscall"
-
-	_ "modernc.org/sqlite"
 
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
@@ -32,12 +28,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	cfg, db, err := CheckPrerequisites(serverPath)
+	cfg, err := CheckPrerequisites(serverPath)
 	if err != nil {
 		slog.Error("Prerequisite checks failed. Exiting.", "error", err)
 		os.Exit(1)
 	}
-	defer db.Close()
 
 	if err := MCManager.Start(serverPath, cfg); err != nil {
 		slog.Error("Failed to start Minecraft server", "error", err)
@@ -61,7 +56,7 @@ func main() {
 	port := cfg.Port
 	
 	adminPasswordHash := cfg.AdminPassword
-	enrollmentPasswordHash := cfg.EnrollmentPassword
+	playerPasswordHash := cfg.PlayerPassword
 
 	privKeyPath := cfg.SSHHostPrivateKeyPath
 	if !filepath.IsAbs(privKeyPath) {
@@ -88,59 +83,21 @@ func main() {
 						},
 					}, nil
 				}
-			} else if user == "enroll" {
-				if enrollmentPasswordHash == "" {
-					return nil, fmt.Errorf("enrollment password not configured")
+			} else if user == "player" {
+				if playerPasswordHash == "" {
+					return nil, fmt.Errorf("player password not configured")
 				}
-				err := bcrypt.CompareHashAndPassword([]byte(enrollmentPasswordHash), pass)
+				err := bcrypt.CompareHashAndPassword([]byte(playerPasswordHash), pass)
 				if err == nil {
 					return &ssh.Permissions{
 						Extensions: map[string]string{
-							"role": "enroll",
+							"role": "player",
 						},
 					}, nil
 				}
-			}
-
-			// Check database for users
-			var passHash string
-			err := db.QueryRow("SELECT password_hash FROM users WHERE username = ?", user).Scan(&passHash)
-			if err == nil {
-				err = bcrypt.CompareHashAndPassword([]byte(passHash), pass)
-				if err == nil {
-					logger.Info("user authenticated successfully from database", "username", user)
-					return &ssh.Permissions{
-						Extensions: map[string]string{
-							"role": "user",
-						},
-					}, nil
-				} else {
-					logger.Error("bcrypt comparison failed for database user", "username", user, "error", err)
-				}
-			} else if err == sql.ErrNoRows {
-				logger.Warn("user not found in database", "username", user)
-			} else {
-				logger.Error("database query failed in password callback", "error", err)
 			}
 
 			return nil, fmt.Errorf("invalid credentials")
-		},
-		PublicKeyCallback: func(c ssh.ConnMetadata, pubKey ssh.PublicKey) (*ssh.Permissions, error) {
-			user := c.User()
-			var sshKeyStr sql.NullString
-			err := db.QueryRow("SELECT ssh_key FROM users WHERE username = ?", user).Scan(&sshKeyStr)
-			if err == nil && sshKeyStr.Valid && sshKeyStr.String != "" {
-				allowedKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(sshKeyStr.String))
-				if err == nil && bytes.Equal(allowedKey.Marshal(), pubKey.Marshal()) {
-					logger.Info("user authenticated successfully with public key", "username", user)
-					return &ssh.Permissions{
-						Extensions: map[string]string{
-							"role": "user",
-						},
-					}, nil
-				}
-			}
-			return nil, fmt.Errorf("invalid public key")
 		},
 	}
 
@@ -173,11 +130,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config, db, cfg.BcryptCost)
+		go handleConnection(nConn, config, cfg.BcryptCost)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -185,16 +142,13 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 	}
 	defer sshConn.Close()
 
-	tracker.RegisterConnection(sshConn.User(), sshConn)
-	defer tracker.UnregisterConnection(sshConn.User(), sshConn)
-
 	go ssh.DiscardRequests(reqs)
 
 	role := sshConn.Permissions.Extensions["role"]
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
-			if role == "admin" || role == "user" {
+			if role == "admin" || role == "player" {
 				var payload struct {
 					DestAddr   string
 					DestPort   uint32
@@ -219,7 +173,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
+			go handleSession(ch, reqs, role, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -243,16 +197,6 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 
 	go ssh.DiscardRequests(reqs)
 
-	localPort := 0
-	if tcpAddr, ok := conn.LocalAddr().(*net.TCPAddr); ok {
-		localPort = tcpAddr.Port
-	}
-
-	if localPort != 0 && destPort == MINECRAFT_PORT {
-		tracker.AddForwardingPort(username, localPort)
-		defer tracker.RemoveForwardingPort(username, localPort)
-	}
-
 	errCh := make(chan error, 2)
 	go func() {
 		_, err := io.Copy(ch, conn)
@@ -266,7 +210,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	<-errCh
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcryptCost int, remoteAddr net.Addr, username string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -275,17 +219,11 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 			req.Reply(true, nil)
 		case "shell", "exec":
 			req.Reply(true, nil)
-			if role == "enroll" {
-				runEnrollFlow(ch, db, bcryptCost, remoteAddr)
-				return
-			} else if role == "admin" {
-				runAdminTUI(ch, db)
+			if role == "admin" {
+				runAdminTUI(ch)
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
-
-				tracker.RegisterSession(ch)
-				defer tracker.UnregisterSession(ch)
 
 				if MCManager.IsRunning() {
 					ch.Write([]byte(fmt.Sprintf("Minecraft server is UP (Uptime: %s)\n", MCManager.GetUptime())))
@@ -293,7 +231,9 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 					ch.Write([]byte("Minecraft server is CLOSED\n"))
 				}
 
-				runUserTUI(ch, db, username)
+				ch.Write([]byte("Session active for port forwarding. Press Ctrl+C to disconnect.\n"))
+				// Keep session open until client disconnects
+				io.Copy(io.Discard, ch)
 				return
 			}
 		default:

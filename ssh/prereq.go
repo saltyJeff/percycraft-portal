@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,33 +14,28 @@ import (
 )
 
 // CheckPrerequisites performs all necessary checks before starting the SSH server.
-func CheckPrerequisites(serverPath string) (*Config, *sql.DB, error) {
+func CheckPrerequisites(serverPath string) (*Config, error) {
 	slog.Info("Starting prerequisite checks...", "module", "prereq")
 
 	cfg, err := ensureConfig(serverPath)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	if err := overwriteProperties(serverPath); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	if err := checkJava(cfg); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	if err := verifySSHKeys(cfg, serverPath); err != nil {
-		return nil, nil, err
-	}
-
-	db, err := initDatabase(serverPath)
-	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	slog.Info("All prerequisites met successfully", "module", "prereq")
-	return cfg, db, nil
+	return cfg, nil
 }
 
 func ensureConfig(serverPath string) (*Config, error) {
@@ -84,7 +78,7 @@ func overwriteProperties(serverPath string) error {
 	p.Set("rcon.port", strconv.Itoa(RCON_PORT))
 	p.Set("rcon.password", RCON_PASSWORD)
 	p.Set("enable-rcon", "true")
-	p.Set("online-mode", "false")
+	p.Set("online-mode", "true")
 
 	p.Delete("rcon-port")
 	p.Delete("rcon-password")
@@ -161,43 +155,4 @@ func verifySSHKeys(cfg *Config, serverPath string) error {
 	}
 	logger.Info("SSH host keys are valid")
 	return nil
-}
-
-func initDatabase(serverPath string) (*sql.DB, error) {
-	logger := slog.With("module", "prereq")
-	dbPath := filepath.Join(serverPath, "percycraft-portal-users.db")
-	logger.Info("Ensuring database is initialized", "path", dbPath)
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
-	}
-
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS users (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		username TEXT UNIQUE,
-		password_hash TEXT
-	)`)
-	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("failed to initialize users table: %w", err)
-	}
-
-	// Safely add new columns if they don't exist
-	db.Exec(`ALTER TABLE users ADD COLUMN enrollment_ip TEXT`)
-	db.Exec(`ALTER TABLE users ADD COLUMN ssh_key TEXT`)
-
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS banned_ips (
-		ip TEXT PRIMARY KEY,
-		username TEXT
-	)`)
-	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("failed to initialize banned_ips table: %w", err)
-	}
-
-	// Safely add username to banned_ips if it doesn't exist
-	db.Exec(`ALTER TABLE banned_ips ADD COLUMN username TEXT`)
-
-	logger.Info("Database is ready")
-	return db, nil
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"embed"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -33,17 +32,6 @@ func StartHTTPServer(serverPath string) {
 				return
 			}
 			wdHandler.ServeHTTP(w, r)
-		})
-		http.HandleFunc("/minecraft-tunnels", func(w http.ResponseWriter, r *http.Request) {
-			stats := tracker.GetUserStats()
-			resp := make(map[string]int)
-			for _, stat := range stats {
-				if len(stat.Ports) > 0 {
-					resp[stat.Username] = stat.Ports[0]
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(resp)
 		})
 
 		subFS, err := fs.Sub(staticFiles, "static")

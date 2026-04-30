@@ -1,5 +1,43 @@
 # percycraft-portal
-Percycraft Portal is an all in one solution for Minecraft server hosting.
+Percycraft Portal is an all-in-one solution for Minecraft server hosting, providing secure access via SSH port forwarding.
+
+## Setup
+1. Create a folder (we'll refer to this as `server_folder`) for your Minecraft data. Place into it:
+    - A Minecraft server jar named `minecraft.jar`.
+    - A `percycraft.toml` configuration file (see below).
+    - An SSH host key pair (e.g., `ssh-keygen -t ed25519 -f server_folder/id_ed25519 -N ""`).
+2. Run the Minecraft server once manually (`java -jar minecraft.jar`) to generate files and accept the EULA.
+3. Replace the `admin-password` and `player-password` fields in `percycraft.toml` with bcrypt hashes.
+4. Run the portal: `./percycraft-portal --server-path /path/to/server_folder`
+
+### Configuration (`percycraft.toml`)
+```toml
+port = "2222"
+admin-password = "$2a$..." # bcrypt hash for admin@
+player-password = "$2a$..." # bcrypt hash for player@
+ssh-host-private-key-path = "./id_ed25519"
+ssh-host-public-key-path = "./id_ed25519.pub"
+java-args = "-Xmx2G -Xms1G"
+```
+
+## Usage
+
+### Admin Access
+Log in to manage the server:
+```bash
+ssh admin@your-portal-ip -p 2222
+```
+Admins have access to a terminal UI with the following commands:
+- `stop`, `start`, `restart`: Manage the Minecraft server process.
+- `console`: Interactive RCON console to the Minecraft server.
+- `logs`: View and paginate server logs.
+
+### Player Access
+Players connect using the shared `player` account:
+```bash
+ssh -L 25565:localhost:25565 player@your-portal-ip -p 2222
+```
+Once connected via SSH, players can join the Minecraft server at `localhost:25565`.
 
 ## Architecture
 ```mermaid
@@ -18,58 +56,11 @@ graph TD;
     end
 ```
 
-This repo provides the SSH Proxy and plugin.
-
-## Admin Flow
-Admins can start the SSH server with a provided admin user/password. Once they login, they have access to a full-power terminal UI that can do the following:
-- `connected`: List all connected users, their ports, and connection time.
-- `users`: List all registered users, whether they're currently connected, the IP they enrolled from, and whether they've set an SSH key.
-- `kick <user>`: Terminate the SSH connection for the specified user and delete their enrollment.
-- `ban <user>`: Kicks the user, and bans their enrollment IP from further enrollments.
-- `unban <user>`: Unbans the specified user and their associated IP.
-- `stop`: Stop the Minecraft server.
-- `start`: Start the Minecraft server.
-- `restart`: Restart the Minecraft server.
-- `console`: Connect to the Minecraft server's console via RCON.
-- `logs`: Paginate (less-style) the server's logs.
-
-## Client Usage Flow
-Provide an "enrollment" password to users. They will SSH using enrollment as username and enrollment password as password.
-
-They will then be able to create a new user with a password.
-
-After this, they can SSH using their new username and password, and will be allowed to proxy the server's port to their local machines.
-
-Clients are provided with a minimal terminal UI through the SSH window that can do the following:
-- `connected`: does the same as the admin version
-- `add_key`: Add an SSH key for passwordless login
-
-## Offline mode
-MC servers will be executed in offline mode. If the player connects with an authentic username, they will connect as normal. If not, the server will check if they have authenticated their username via SSH first.
+## Security
+- **Online Mode**: The Minecraft server is forced to `online-mode=true`. The portal ensures that only players with an active SSH tunnel can connect by coordinating with the included Minecraft plugin.
+- **Shared Account**: All players share the `player@` account. This simplifies onboarding while maintaining secure access control to the server's network port.
 
 ## HTTP API
+The portal exposes an HTTP server on port **8080** (localhost-only).
+- `ANY /webdav/*`: A WebDAV interface for remote file management.
 
-The portal exposes a small HTTP server on port **8080** (localhost-only) for the Minecraft plugin to consume, as well as providing a WebDAV interface.
-
-### `GET /minecraft-tunnels`
-
-Returns a JSON object mapping SSH usernames to the local port of their active Minecraft tunnel.  
-A username only appears in the response while a port-forward to port **25565** is live.
-
-**Response** `200 OK`, `Content-Type: application/json`
-
-```json
-{
-  "alice": 54321,
-  "bob":   54890
-}
-```
-
-- Key: SSH username
-- Value: ephemeral local port on the server side of the TCP tunnel (non-zero)
-
-The plugin uses this to decide whether to allow or deny a player's connection: if the player's username is present, they have an authenticated SSH tunnel active.
-
-### `ANY /webdav/*`
-
-Provides a WebDAV interface that serves only the folder passed as the `--server-path` CLI argument. This allows for remote management of the Minecraft server's files via WebDAV clients.

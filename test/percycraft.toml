@@ -1,7 +1,7 @@
 port = "2222"
 
-# The default enrollment password is "enroll"
-enrollment-password = "$2a$08$Lqilj52xrvIle3v6jP1KbuAYxm.tDNHyH8IL/Hqcl/eVHF/l6zki."
+# The default player password is "enroll"
+player-password = "$2a$08$Lqilj52xrvIle3v6jP1KbuAYxm.tDNHyH8IL/Hqcl/eVHF/l6zki."
 
 
 # The default admin password is "jeff"
