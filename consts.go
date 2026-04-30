@@ -5,7 +5,6 @@ const (
 	RCON_PORT      = 25575
 	RCON_PASSWORD  = "pass"
 	HTTP_PORT      = 8080
-	SSH_PORT       = 2222
 )
 
 type Role string
