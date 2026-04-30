@@ -70,8 +70,8 @@ func main() {
 
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
-			user := c.User()
-			if user == "admin" {
+			switch c.User() {
+			case "admin":
 				if adminPasswordHash == "" {
 					return nil, fmt.Errorf("admin password not configured")
 				}
@@ -83,7 +83,7 @@ func main() {
 						},
 					}, nil
 				}
-			} else if user == "player" {
+			case "player":
 				if playerPasswordHash == "" {
 					return nil, fmt.Errorf("player password not configured")
 				}
