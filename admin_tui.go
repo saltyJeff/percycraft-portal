@@ -65,7 +65,7 @@ func runAdminTUI(ch ssh.Channel) {
 			if MCManager.IsRunning() {
 				t.Write([]byte(fmt.Sprintf("Status: RUNNING\r\nUptime: %s\r\n", MCManager.GetUptime())))
 			} else {
-				t.Write([]byte("Status: CLOSED\r\n"))
+				t.Write([]byte("Status: STOPPED\r\n"))
 			}
 
 		case "stop":
