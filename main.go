@@ -154,11 +154,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config, cfg.BcryptCost, port)
+		go handleConnection(nConn, config, port)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int, sshPort string) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -195,7 +195,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int, 
 				}
 
 				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == HTTP_PORT) {
-					go handleForward(sshConn.User(), newChannel, payload.DestAddr, payload.DestPort, notifier)
+					go handleForward(newChannel, payload.DestAddr, payload.DestPort, notifier)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
 				}
@@ -207,14 +207,14 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int, 
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, bcryptCost, sshConn.RemoteAddr(), sshConn.User(), notifier, sshPort)
+			go handleSession(ch, reqs, role, sshConn.User(), notifier, sshPort)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
 	}
 }
 
-func handleForward(username string, newChan ssh.NewChannel, destAddr string, destPort uint32, notifier chan<- string) {
+func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32, notifier chan<- string) {
 	target := net.JoinHostPort(destAddr, strconv.Itoa(int(destPort)))
 	conn, err := net.Dial("tcp", target)
 	if err != nil {
@@ -254,7 +254,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	}
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcryptCost int, remoteAddr net.Addr, username string, notifier <-chan string, sshPort string) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, username string, notifier <-chan string, sshPort string) {
 	defer ch.Close()
 
 	for req := range reqs {
