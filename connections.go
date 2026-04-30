@@ -46,23 +46,20 @@ func BroadcastMsg(msg string) {
 	connectionsMu.RLock()
 	defer connectionsMu.RUnlock()
 	for _, conn := range connections {
-		conn.SendNotification(msg)
+		select {
+		case conn.WriteCh <- msg:
+		default:
+		}
 	}
 }
 
 func SendMsg(id string, msg string) {
-	if conn := GetConnection(id); conn != nil {
-		conn.SendNotification(msg)
-	}
-}
-
-func (c *Connection) SendNotification(msg string) {
-	if c == nil {
-		return
-	}
-	select {
-	case c.WriteCh <- msg:
-	default:
-		// Drop message if buffer is full to avoid blocking
+	connectionsMu.RLock()
+	defer connectionsMu.RUnlock()
+	if conn, ok := connections[id]; ok {
+		select {
+		case conn.WriteCh <- msg:
+		default:
+		}
 	}
 }
