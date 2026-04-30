@@ -17,28 +17,13 @@ import (
 func runAdminTUI(connID string, ch ssh.Channel) {
 	t := term.NewTerminal(ch, "admin> ")
 
-	t.Write([]byte("--- Percycraft Portal Admin TUI ---\r\n"))
-	t.Write([]byte("Type 'help' for available commands.\r\n"))
+	fmt.Fprint(t, "--- Percycraft Portal Admin TUI ---\r\n")
+	fmt.Fprint(t, "Type 'help' for available commands.\r\n")
 
 	done := make(chan struct{})
 	defer close(done)
 
-	connObj := GetConnection(connID)
-	if connObj != nil {
-		go func() {
-			for {
-				select {
-				case msg, ok := <-connObj.WriteCh:
-					if !ok {
-						return
-					}
-					t.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
-				case <-done:
-					return
-				}
-			}
-		}()
-	}
+	handleTUINotifications(t, GetConnection(connID), done)
 
 	for {
 		line, err := t.ReadLine()
@@ -59,56 +44,52 @@ func runAdminTUI(connID string, ch ssh.Channel) {
 
 		switch cmd {
 		case "help":
-			t.Write([]byte("Available commands:\r\n"))
-			t.Write([]byte("  status      - Show current server status and uptime\r\n"))
-			t.Write([]byte("  stop        - Stop the Minecraft server\r\n"))
-			t.Write([]byte("  start       - Start the Minecraft server\r\n"))
-			t.Write([]byte("  restart     - Restart the Minecraft server\r\n"))
-			t.Write([]byte("  console     - Connect to the Minecraft server via RCON\r\n"))
-			t.Write([]byte("  logs        - Paginate the server's logs\r\n"))
-			t.Write([]byte("  exit, quit  - Exit the TUI\r\n"))
+			fmt.Fprint(t, "Available commands:\r\n")
+			fmt.Fprint(t, "  status      - Show current server status and uptime\r\n")
+			fmt.Fprint(t, "  stop        - Stop the Minecraft server\r\n")
+			fmt.Fprint(t, "  start       - Start the Minecraft server\r\n")
+			fmt.Fprint(t, "  restart     - Restart the Minecraft server\r\n")
+			fmt.Fprint(t, "  console     - Connect to the Minecraft server via RCON\r\n")
+			fmt.Fprint(t, "  logs        - Paginate the server's logs\r\n")
+			fmt.Fprint(t, "  exit, quit  - Exit the TUI\r\n")
 
 		case "exit", "quit":
-			t.Write([]byte("Goodbye.\r\n"))
+			fmt.Fprint(t, "Goodbye.\r\n")
 			return
 
 		case "status":
-			if MCManager.IsRunning() {
-				t.Write([]byte(fmt.Sprintf("%s (Uptime: %s)\r\n", StatusRunning, MCManager.GetUptime())))
-			} else {
-				t.Write([]byte(StatusStopped + "\r\n"))
-			}
+			fmt.Fprintf(t, "%s\r\n", MCManager.GetStatusString())
 
 		case "stop":
 			if err := MCManager.Stop(); err != nil {
-				t.Write([]byte(fmt.Sprintf("Error stopping server: %v\r\n", err)))
+				fmt.Fprintf(t, "Error stopping server: %v\r\n", err)
 			} else {
-				t.Write([]byte("Minecraft server stopped.\r\n"))
+				fmt.Fprint(t, "Minecraft server stopped.\r\n")
 			}
 
 		case "start":
 			mServerPath := MCManager.serverPath
 			mCfg := MCManager.cfg
 			if mServerPath == "" || mCfg == nil {
-				t.Write([]byte("Server configuration missing. Cannot start.\r\n"))
+				fmt.Fprint(t, "Server configuration missing. Cannot start.\r\n")
 			} else {
 				if err := MCManager.Start(mServerPath, mCfg); err != nil {
-					t.Write([]byte(fmt.Sprintf("Error starting server: %v\r\n", err)))
+					fmt.Fprintf(t, "Error starting server: %v\r\n", err)
 				} else {
-					t.Write([]byte("Minecraft server starting...\r\n"))
+					fmt.Fprint(t, "Minecraft server starting...\r\n")
 				}
 			}
 
 		case "restart":
 			if err := MCManager.Restart(); err != nil {
-				t.Write([]byte(fmt.Sprintf("Error restarting server: %v\r\n", err)))
+				fmt.Fprintf(t, "Error restarting server: %v\r\n", err)
 			} else {
-				t.Write([]byte("Minecraft server restarted.\r\n"))
+				fmt.Fprint(t, "Minecraft server restarted.\r\n")
 			}
 
 		case "console":
 			if !MCManager.IsRunning() {
-				t.Write([]byte("Minecraft server is not running.\r\n"))
+				fmt.Fprint(t, "Minecraft server is not running.\r\n")
 				continue
 			}
 			runRconConsole(t)
@@ -117,22 +98,22 @@ func runAdminTUI(connID string, ch ssh.Channel) {
 			paginateLogs(ch, t, MCManager.serverPath)
 
 		default:
-			t.Write([]byte(fmt.Sprintf("Unknown command: %s. Type 'help' for available commands.\r\n", cmd)))
+			fmt.Fprintf(t, "Unknown command: %s. Type 'help' for available commands.\r\n", cmd)
 		}
 	}
 }
 
 func runRconConsole(t *term.Terminal) {
-	t.Write([]byte("Connecting to Minecraft RCON...\r\n"))
+	fmt.Fprint(t, "Connecting to Minecraft RCON...\r\n")
 	addr := fmt.Sprintf("127.0.0.1:%d", RCON_PORT)
 	conn, err := rcon.Dial(addr, RCON_PASSWORD)
 	if err != nil {
-		t.Write([]byte(fmt.Sprintf("Failed to connect to RCON: %v\r\n", err)))
+		fmt.Fprintf(t, "Failed to connect to RCON: %v\r\n", err)
 		return
 	}
 	defer conn.Close()
 
-	t.Write([]byte("Connected to RCON. Type 'exit' or 'quit' to leave RCON console.\r\n"))
+	fmt.Fprint(t, "Connected to RCON. Type 'exit' or 'quit' to leave RCON console.\r\n")
 	t.SetPrompt("rcon> ")
 	defer t.SetPrompt("admin> ")
 
@@ -146,18 +127,18 @@ func runRconConsole(t *term.Terminal) {
 			continue
 		}
 		if strings.ToLower(line) == "exit" || strings.ToLower(line) == "quit" {
-			t.Write([]byte("Leaving RCON console.\r\n"))
+			fmt.Fprint(t, "Leaving RCON console.\r\n")
 			return
 		}
 
 		response, err := conn.Execute(line)
 		if err != nil {
-			t.Write([]byte(fmt.Sprintf("RCON Error: %v\r\n", err)))
+			fmt.Fprintf(t, "RCON Error: %v\r\n", err)
 		} else {
 			lines := strings.Split(response, "\n")
 			for _, l := range lines {
 				translated := TranslateMinecraftColors(l)
-				t.Write([]byte(translated + "\r\n"))
+				fmt.Fprintf(t, "%s\r\n", translated)
 			}
 		}
 	}
@@ -167,7 +148,7 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 	logPath := filepath.Join(serverPath, "logs", "latest.log")
 	file, err := os.Open(logPath)
 	if err != nil {
-		t.Write([]byte(fmt.Sprintf("Error opening log file: %v\r\n", err)))
+		fmt.Fprintf(t, "Error opening log file: %v\r\n", err)
 		return
 	}
 	defer file.Close()
@@ -178,12 +159,12 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 		lines = append(lines, scanner.Text())
 	}
 	if err := scanner.Err(); err != nil {
-		t.Write([]byte(fmt.Sprintf("Error reading log file: %v\r\n", err)))
+		fmt.Fprintf(t, "Error reading log file: %v\r\n", err)
 		return
 	}
 
 	if len(lines) == 0 {
-		t.Write([]byte("Log file is empty.\r\n"))
+		fmt.Fprint(t, "Log file is empty.\r\n")
 		return
 	}
 
@@ -191,7 +172,7 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 	currentLine := 0
 
 	printPage := func() {
-		t.Write([]byte(fmt.Sprintf("\r\n--- Minecraft Server Logs (Lines %d-%d of %d) ---\r\n", currentLine+1, currentLine+pageSize, len(lines))))
+		fmt.Fprintf(t, "\r\n--- Minecraft Server Logs (Lines %d-%d of %d) ---\r\n", currentLine+1, currentLine+pageSize, len(lines))
 		end := currentLine + pageSize
 		if end > len(lines) {
 			end = len(lines)
@@ -199,13 +180,13 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 
 		for i := currentLine; i < end; i++ {
 			translated := TranslateMinecraftColors(lines[i])
-			t.Write([]byte(translated + "\r\n"))
+			fmt.Fprintf(t, "%s\r\n", translated)
 		}
 
 		if end >= len(lines) {
-			t.Write([]byte("--- End of logs. Press 'q' to quit, PGUP/PGDN to scroll. ---\r\n"))
+			fmt.Fprint(t, "--- End of logs. Press 'q' to quit, PGUP/PGDN to scroll. ---\r\n")
 		} else {
-			t.Write([]byte("--- Press SPACE/PGDN for next page, PGUP for previous, 'q' to quit ---\r\n"))
+			fmt.Fprint(t, "--- Press SPACE/PGDN for next page, PGUP for previous, 'q' to quit ---\r\n")
 		}
 	}
 
@@ -220,7 +201,7 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 		seq := string(buf[:n])
 
 		if strings.Contains(seq, "q") || strings.Contains(seq, "Q") || strings.Contains(seq, "\x03") {
-			t.Write([]byte("\r\n"))
+			fmt.Fprint(t, "\r\n")
 			break
 		}
 

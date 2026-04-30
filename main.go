@@ -41,13 +41,7 @@ func main() {
 
 	go func() {
 		for event := range MCManager.Events {
-			msg := "[Status] " + event
-			ForEachConnection(func(conn *Connection) {
-				select {
-				case conn.WriteCh <- msg:
-				default:
-				}
-			})
+			BroadcastMessage("[Status] " + event)
 		}
 	}()
 

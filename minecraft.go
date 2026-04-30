@@ -178,6 +178,13 @@ func (m *MinecraftManager) IsRunning() bool {
 	return m.running
 }
 
+func (m *MinecraftManager) GetStatusString() string {
+	if m.IsRunning() {
+		return fmt.Sprintf("%s (Uptime: %s)", StatusRunning, m.GetUptime())
+	}
+	return StatusStopped
+}
+
 func (m *MinecraftManager) broadcastStatus(msg string) {
 	select {
 	case m.Events <- msg:

@@ -49,3 +49,20 @@ func ForEachConnection(f func(*Connection)) {
 		f(conn)
 	}
 }
+
+func BroadcastMessage(msg string) {
+	ForEachConnection(func(conn *Connection) {
+		conn.SendNotification(msg)
+	})
+}
+
+func (c *Connection) SendNotification(msg string) {
+	if c == nil {
+		return
+	}
+	select {
+	case c.WriteCh <- msg:
+	default:
+		// Drop message if buffer is full to avoid blocking
+	}
+}
