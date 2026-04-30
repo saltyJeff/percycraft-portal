@@ -9,6 +9,7 @@ Percycraft Portal is an all-in-one solution for Minecraft server hosting, provid
 2. Run the Minecraft server once manually (`java -jar minecraft.jar`) to generate files and accept the EULA.
 3. Replace the `admin-password` and `player-password` fields in `percycraft.toml` with bcrypt hashes.
 4. Run the portal: `./percycraft-portal --server-path /path/to/server_folder`
+5. (Optional) Run with Docker: See the [Docker](#running-with-docker) section below.
 
 ### Configuration (`percycraft.toml`)
 ```toml
@@ -17,7 +18,7 @@ admin-password = "$2a$..." # bcrypt hash for admin@
 player-password = "$2a$..." # bcrypt hash for player@
 ssh-host-private-key-path = "./id_ed25519"
 ssh-host-public-key-path = "./id_ed25519.pub"
-java-args = "-Xmx2G -Xms1G"
+java-args = "-Xmx6g -XX:+UseZGC"
 ```
 
 ## Usage
@@ -40,6 +41,29 @@ Players connect using the shared `player` account:
 ssh -L 25565:localhost:25565 player@your-portal-ip -p 2222
 ```
 Once connected via SSH, players can join the Minecraft server at `localhost:25565`.
+
+## Running with Docker
+
+You can run the portal and your Minecraft server inside a container. The image includes Java 25.
+
+### 1. Build the image
+```bash
+docker build -t percycraft-portal .
+```
+
+### 2. Run the container
+You must mount your server folder (containing `percycraft.toml`, `minecraft.jar`, etc.) to the `/server` directory in the container.
+
+```bash
+docker run -d \
+  --name percycraft-portal \
+  -p 2222:2222 \
+  -v /path/to/your/server_folder:/server \
+  percycraft-portal
+```
+
+- `-p 2222:2222`: Exposes the SSH portal port.
+- `-v ...:/server`: Mounts your server data. The portal defaults to `--server-path /server` when run in the container.
 
 ## Architecture
 ```mermaid
