@@ -49,6 +49,7 @@ func runAdminTUI(ch ssh.Channel) {
 		switch cmd {
 		case "help":
 			t.Write([]byte("Available commands:\r\n"))
+			t.Write([]byte("  status      - Show current server status and uptime\r\n"))
 			t.Write([]byte("  stop        - Stop the Minecraft server\r\n"))
 			t.Write([]byte("  start       - Start the Minecraft server\r\n"))
 			t.Write([]byte("  restart     - Restart the Minecraft server\r\n"))
@@ -59,6 +60,13 @@ func runAdminTUI(ch ssh.Channel) {
 		case "exit", "quit":
 			t.Write([]byte("Goodbye.\r\n"))
 			return
+
+		case "status":
+			if MCManager.IsRunning() {
+				t.Write([]byte(fmt.Sprintf("Status: RUNNING\r\nUptime: %s\r\n", MCManager.GetUptime())))
+			} else {
+				t.Write([]byte("Status: CLOSED\r\n"))
+			}
 
 		case "stop":
 			if err := MCManager.Stop(); err != nil {
