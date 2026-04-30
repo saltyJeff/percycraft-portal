@@ -13,7 +13,6 @@ type Config struct {
 	AdminPassword         string `toml:"admin-password"`
 	SSHHostPrivateKeyPath string `toml:"ssh-host-private-key-path"`
 	SSHHostPublicKeyPath  string `toml:"ssh-host-public-key-path"`
-	BcryptCost            int    `toml:"bcrypt-cost"`
 	JavaPath              string `toml:"java-path"`
 	JavaArgs              string `toml:"java-args"`
 }
@@ -37,9 +36,6 @@ func LoadConfig(path string) (*Config, error) {
 }
 
 func (c *Config) Validate() error {
-	if c.BcryptCost == 0 {
-		c.BcryptCost = 10
-	}
 	if c.Port == "" {
 		return fmt.Errorf("missing required property: port")
 	}

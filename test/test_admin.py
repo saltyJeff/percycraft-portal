@@ -12,7 +12,7 @@ class TestAdminTUI(unittest.TestCase):
         cls.server_proc = start_server(cls.test_dir)
         if not wait_for_port(consts.SSH_PORT):
             kill_proc_tree(cls.server_proc)
-            raise RuntimeError("SSH server failed to start on port consts.SSH_PORT")
+            raise RuntimeError(f"SSH server failed to start on port {consts.SSH_PORT}")
 
     @classmethod
     def tearDownClass(cls):
