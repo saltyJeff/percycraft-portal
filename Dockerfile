@@ -14,21 +14,15 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o percycraft-portal .
 
 # Final stage
-FROM alpine:3.23
-
-# Install OpenJDK 25 (headless)
-RUN apk add --no-cache openjdk25-jre-headless
+FROM eclipse-temurin:25-jre-alpine-3.23
 
 WORKDIR /
 
 # Copy the binary from the builder stage
-COPY --from=builder /app/percycraft-portal /percycraft-portal
+COPY --chmod=755 --from=builder /app/percycraft-portal /percycraft-portal
 
 # Expose port 2222 for SSH access
 EXPOSE 2222
-
-# Ensure the binary is executable
-RUN chmod +x /percycraft-portal
 
 # Entrypoint for the portal
 # Arguments passed to 'docker run' will be appended to this
