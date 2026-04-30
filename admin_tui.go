@@ -63,9 +63,9 @@ func runAdminTUI(connID string, ch ssh.Channel) {
 
 		case "status":
 			if MCManager.IsRunning() {
-				t.Write([]byte(fmt.Sprintf("Status: RUNNING\r\nUptime: %s\r\n", MCManager.GetUptime())))
+				t.Write([]byte(fmt.Sprintf("Minecraft server is RUNNING (Uptime: %s)\r\n", MCManager.GetUptime())))
 			} else {
-				t.Write([]byte("Status: STOPPED\r\n"))
+				t.Write([]byte("Minecraft server is STOPPED\r\n"))
 			}
 
 		case "stop":

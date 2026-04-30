@@ -65,7 +65,7 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 
 	m.startTime = time.Now()
 	m.running = true
-	m.broadcastStatus("RUNNING")
+	m.broadcastStatus("Minecraft server is RUNNING")
 
 	go func() {
 		err := m.cmd.Wait()
@@ -80,9 +80,9 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 			if exitErr, ok := err.(*exec.ExitError); ok {
 				exitCode = exitErr.ExitCode()
 			}
-			m.broadcastStatus(fmt.Sprintf("CRASHED (%d)", exitCode))
+			m.broadcastStatus(fmt.Sprintf("Minecraft server is CRASHED (%d)", exitCode))
 		} else {
-			m.broadcastStatus("STOPPED")
+			m.broadcastStatus("Minecraft server is STOPPED")
 		}
 	}()
 
