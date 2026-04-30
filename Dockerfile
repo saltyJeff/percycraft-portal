@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.24-alpine AS builder
+FROM golang:1.26-alpine3.23 AS builder
 
 WORKDIR /app
 
@@ -10,15 +10,14 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build the binary statically and in release mode (stripped symbols)
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o percycraft-portal .
+# Build the binary statically
+RUN CGO_ENABLED=0 GOOS=linux go build -o percycraft-portal .
 
 # Final stage
-FROM alpine:latest
+FROM alpine:3.23
 
 # Install OpenJDK 25 (headless)
-# Note: openjdk25 is currently in the community repository of Alpine Edge
-RUN apk add --no-cache openjdk25-jre-headless --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community
+RUN apk add --no-cache openjdk25-jre-headless
 
 WORKDIR /
 

@@ -8,8 +8,7 @@ Percycraft Portal is an all-in-one solution for Minecraft server hosting, provid
     - An SSH host key pair (e.g., `ssh-keygen -t ed25519 -f server_folder/id_ed25519 -N ""`).
 2. Run the Minecraft server once manually (`java -jar minecraft.jar`) to generate files and accept the EULA.
 3. Replace the `admin-password` and `player-password` fields in `percycraft.toml` with bcrypt hashes.
-4. Run the portal: `./percycraft-portal --server-path /path/to/server_folder`
-5. (Optional) Run with Docker: See the [Docker](#running-with-docker) section below.
+4. Run with Docker: See the [Docker](#running-with-docker) section below.
 
 ### Configuration (`percycraft.toml`)
 ```toml
