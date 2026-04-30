@@ -37,17 +37,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 		}
 	}()
 
-	var role Role
-	switch sshConn.User() {
-	case string(RoleAdmin):
-		role = RoleAdmin
-	case string(RolePlayer):
-		role = RolePlayer
-	default:
-		// This should be impossible due to PasswordCallback validation
-		nConn.Close()
-		return
-	}
+	role := Role(sshConn.User())
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
