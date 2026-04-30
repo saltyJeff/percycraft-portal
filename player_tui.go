@@ -10,7 +10,7 @@ import (
 	"golang.org/x/term"
 )
 
-func runPlayerTUI(connID string, ch ssh.Channel, role Role, sshPort string) {
+func runPlayerTUI(connID string, ch ssh.Channel, sshPort string) {
 	t := term.NewTerminal(ch, "player> ")
 
 	t.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
@@ -25,7 +25,7 @@ func runPlayerTUI(connID string, ch ssh.Channel, role Role, sshPort string) {
 	t.Write([]byte("-----------------------------------------------------------------\r\n"))
 	t.Write([]byte("Waiting for you to open a port forward...\r\n"))
 	t.Write([]byte("If you didn't run this session with -L, make sure to exit and do so.\r\n"))
-	t.Write([]byte(fmt.Sprintf("Command: ssh -L %d:localhost:%d %s@<this-ip> -p %s\r\n", MINECRAFT_PORT, MINECRAFT_PORT, role, sshPort)))
+	t.Write([]byte(fmt.Sprintf("Command: ssh -L %d:localhost:%d %s@<this-ip> -p %s\r\n", MINECRAFT_PORT, MINECRAFT_PORT, RolePlayer, sshPort)))
 	t.Write([]byte("Then point your Minecraft client to 'localhost'.\r\n"))
 	t.Write([]byte("Type 'status' for server status or 'exit' to disconnect.\r\n"))
 	t.Write([]byte("-----------------------------------------------------------------\r\n"))

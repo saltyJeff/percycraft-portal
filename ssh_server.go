@@ -134,7 +134,7 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 			case RoleAdmin:
 				runAdminTUI(connID, ch)
 			case RolePlayer:
-				runPlayerTUI(connID, ch, role, sshPort)
+				runPlayerTUI(connID, ch, sshPort)
 			}
 			status := struct{ Status uint32 }{0}
 			ch.SendRequest("exit-status", false, ssh.Marshal(&status))
