@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"sync"
 )
 
@@ -37,35 +36,16 @@ func UnregisterConnection(id string) {
 	}
 }
 
-func BroadcastStatus(msg string) {
-	connectionsMu.RLock()
-	defer connectionsMu.RUnlock()
-
-	formatted := fmt.Sprintf("[Status] %s", msg)
-	for _, conn := range connections {
-		select {
-		case conn.WriteCh <- formatted:
-		default:
-			// Skip if buffer is full
-		}
-	}
-}
-
-func NotifyConnection(id string, msg string) {
-	connectionsMu.RLock()
-	defer connectionsMu.RUnlock()
-
-	if conn, ok := connections[id]; ok {
-		formatted := fmt.Sprintf("[Portal] %s", msg)
-		select {
-		case conn.WriteCh <- formatted:
-		default:
-		}
-	}
-}
-
 func GetConnection(id string) *Connection {
 	connectionsMu.RLock()
 	defer connectionsMu.RUnlock()
 	return connections[id]
+}
+
+func ForEachConnection(f func(*Connection)) {
+	connectionsMu.RLock()
+	defer connectionsMu.RUnlock()
+	for _, conn := range connections {
+		f(conn)
+	}
 }
