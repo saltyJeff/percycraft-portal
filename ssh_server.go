@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -160,9 +161,18 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 					}()
 				}
 
-				// Keep session open until client disconnects
-				io.Copy(io.Discard, ch)
-				return
+				// Listen for CTRL+C (\x03) to close the session
+				buf := make([]byte, 32)
+				for {
+					n, err := ch.Read(buf)
+					if err != nil {
+						return
+					}
+					if strings.Contains(string(buf[:n]), "\x03") {
+						ch.Write([]byte("\r\nGoodbye.\r\n"))
+						return
+					}
+				}
 			}
 		default:
 			req.Reply(false, nil)
