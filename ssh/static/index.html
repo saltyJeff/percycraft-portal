@@ -70,6 +70,40 @@
             color: #555;
             font-weight: bold;
         }
+
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #1a1a1a;
+                color: #e0e0e0;
+            }
+            table {
+                color: #e0e0e0;
+            }
+            th, td {
+                border-color: #444;
+            }
+            th {
+                background-color: #333;
+                color: #e0e0e0;
+            }
+            a {
+                color: #66b3ff;
+            }
+            button {
+                background-color: #444;
+                color: #e0e0e0;
+                border: 1px solid #666;
+            }
+            button:hover {
+                background-color: #555;
+            }
+            .sort-icon {
+                color: #aaa;
+            }
+            #editor {
+                border-color: #444 !important;
+            }
+        }
     </style>
 </head>
 
@@ -130,7 +164,14 @@
 
         $(function () {
             aceEditor = ace.edit("editor");
-            aceEditor.setTheme("ace/theme/textmate");
+            const isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            aceEditor.setTheme(isDarkMode ? "ace/theme/twilight" : "ace/theme/textmate");
+            
+            if (window.matchMedia) {
+                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+                    aceEditor.setTheme(e.matches ? "ace/theme/twilight" : "ace/theme/textmate");
+                });
+            }
 
             setupEventBindings();
             handleUrlState();

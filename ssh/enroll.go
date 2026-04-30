@@ -12,7 +12,7 @@ import (
 	"golang.org/x/term"
 )
 
-func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Addr) {
+func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Addr, adminUser string) {
 	logger := slog.With("module", "enrollment")
 	logger.Info("Starting enrollment session")
 
@@ -52,6 +52,12 @@ func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Ad
 	if username == "" || password == "" {
 		logger.Warn("Enrollment failed: Empty username or password")
 		t.Write([]byte("\r\nError: Username and password cannot be empty.\r\n"))
+		return
+	}
+
+	if username == adminUser || username == "enroll" || username == "admin" {
+		logger.Warn("Enrollment rejected: Username not allowed", "username", username)
+		t.Write([]byte("\r\nRejected: This username is reserved.\r\n"))
 		return
 	}
 

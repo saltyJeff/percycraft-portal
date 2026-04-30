@@ -173,11 +173,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config, db, cfg.BcryptCost)
+		go handleConnection(nConn, config, db, cfg.BcryptCost, adminUser)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int, adminUser string) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -219,7 +219,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
+			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User(), adminUser)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -266,7 +266,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	<-errCh
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string, adminUser string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -276,7 +276,7 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "enroll" {
-				runEnrollFlow(ch, db, bcryptCost, remoteAddr)
+				runEnrollFlow(ch, db, bcryptCost, remoteAddr, adminUser)
 				return
 			} else if role == "admin" {
 				runAdminTUI(ch, db)
