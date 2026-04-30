@@ -48,17 +48,15 @@ graph TD;
             ssh_proxy["SSH Proxy"]
             http["HTTP API"]
             jar["Server JAR"]
-            plugin["Auth Plugin"]
             ssh_proxy --TUI to manage jar-->jar
             ssh_proxy --provides tunnel info -->http
-            jar --loads plugin --> plugin
-            plugin --queries active tunnels--> http
     end
 ```
 
 ## Security
-- **Online Mode**: The Minecraft server is forced to `online-mode=true`. The portal ensures that only players with an active SSH tunnel can connect by coordinating with the included Minecraft plugin.
+- **Online Mode**: The Minecraft server is forced to `online-mode=true`. The portal ensures that only players with an active SSH session can connect by requiring authentication at the SSH layer.
 - **Shared Account**: All players share the `player@` account. This simplifies onboarding while maintaining secure access control to the server's network port.
+
 
 ## HTTP API
 The portal exposes an HTTP server on port **8080** (localhost-only).
