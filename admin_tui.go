@@ -128,7 +128,8 @@ func runRconConsole(t *term.Terminal) {
 		} else {
 			lines := strings.Split(response, "\n")
 			for _, l := range lines {
-				t.Write([]byte(l + "\r\n"))
+				translated := TranslateMinecraftColors(l)
+				t.Write([]byte(translated + "\r\n"))
 			}
 		}
 	}
@@ -169,7 +170,8 @@ func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 		}
 
 		for i := currentLine; i < end; i++ {
-			t.Write([]byte(lines[i] + "\r\n"))
+			translated := TranslateMinecraftColors(lines[i])
+			t.Write([]byte(translated + "\r\n"))
 		}
 
 		if end >= len(lines) {
