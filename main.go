@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"encoding/binary"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
@@ -261,30 +260,15 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcrypt
 	for req := range reqs {
 		switch req.Type {
 		case "pty-req":
-			if len(req.Payload) >= 8 {
-				w := binary.BigEndian.Uint32(req.Payload[0:4])
-				h := binary.BigEndian.Uint32(req.Payload[4:8])
-				// We don't have the terminal object yet, but we can store this if needed.
-				// However, for most cases, the terminal is created *after* shell/exec.
-				_ = w
-				_ = h
-			}
 			req.Reply(true, nil)
 		case "window-change":
-			if len(req.Payload) >= 8 {
-				w := binary.BigEndian.Uint32(req.Payload[0:4])
-				h := binary.BigEndian.Uint32(req.Payload[4:8])
-				// This will be handled if we have a way to pass it to the TUI.
-				_ = w
-				_ = h
-			}
 			req.Reply(true, nil)
 		case "env":
 			req.Reply(true, nil)
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "admin" {
-				runAdminTUI(ch, reqs)
+				runAdminTUI(ch)
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
