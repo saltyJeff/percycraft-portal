@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"strconv"
 
@@ -48,10 +49,10 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 					continue
 				}
 
-				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == HTTP_PORT) {
+				if validate_forward_connection(role, payload.DestAddr, payload.DestPort) {
 					go handleForward(id, newChannel, payload.DestAddr, payload.DestPort)
 				} else {
-					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
+					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to %s:%d is prohibited", payload.DestAddr, payload.DestPort))
 				}
 			} else {
 				newChannel.Reject(ssh.Prohibited, "port forwarding not allowed")
@@ -155,7 +156,6 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 					}()
 				}
 
-
 				// Keep session open until client disconnects
 				io.Copy(io.Discard, ch)
 				return
@@ -164,4 +164,24 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 			req.Reply(false, nil)
 		}
 	}
+}
+
+func validate_forward_connection(role string, destAddr string, destPort uint32) bool {
+	if destAddr != "localhost" && destAddr != "127.0.0.1" {
+		slog.Warn("Rejected port forward: non-localhost destination", "destAddr", destAddr)
+		return false
+	}
+
+	if role == "player" {
+		if destPort == MINECRAFT_PORT {
+			return true
+		}
+	} else if role == "admin" {
+		if destPort == MINECRAFT_PORT || destPort == HTTP_PORT {
+			return true
+		}
+	}
+
+	slog.Warn("Rejected port forward: prohibited port for role", "role", role, "destPort", destPort)
+	return false
 }
