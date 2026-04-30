@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"encoding/binary"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 )
@@ -99,6 +100,30 @@ func main() {
 
 			return nil, fmt.Errorf("invalid credentials")
 		},
+		Config: ssh.Config{
+			KeyExchanges: []string{
+				"curve25519-sha256@libssh.org",
+				"ecdh-sha2-nistp256",
+				"ecdh-sha2-nistp384",
+				"ecdh-sha2-nistp521",
+				"diffie-hellman-group-exchange-sha256",
+				"diffie-hellman-group14-sha256",
+			},
+			Ciphers: []string{
+				"chacha20-poly1305@openssh.com",
+				"aes128-gcm@openssh.com",
+				"aes256-gcm@openssh.com",
+				"aes128-ctr",
+				"aes192-ctr",
+				"aes256-ctr",
+			},
+			MACs: []string{
+				"hmac-sha2-256-etm@openssh.com",
+				"hmac-sha2-512-etm@openssh.com",
+				"hmac-sha2-256",
+				"hmac-sha2-512",
+			},
+		},
 	}
 
 	privateBytes, err := os.ReadFile(privKeyPath)
@@ -142,7 +167,16 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, bcryptCost int, 
 	}
 	defer sshConn.Close()
 
-	go ssh.DiscardRequests(reqs)
+	go func() {
+		for req := range reqs {
+			switch req.Type {
+			case "keepalive@openssh.com":
+				req.Reply(true, nil)
+			default:
+				req.Reply(false, nil)
+			}
+		}
+	}()
 
 	role := sshConn.Permissions.Extensions["role"]
 	notifier := make(chan string, 10)
@@ -226,20 +260,39 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcrypt
 
 	for req := range reqs {
 		switch req.Type {
-		case "pty-req", "env":
+		case "pty-req":
+			if len(req.Payload) >= 8 {
+				w := binary.BigEndian.Uint32(req.Payload[0:4])
+				h := binary.BigEndian.Uint32(req.Payload[4:8])
+				// We don't have the terminal object yet, but we can store this if needed.
+				// However, for most cases, the terminal is created *after* shell/exec.
+				_ = w
+				_ = h
+			}
+			req.Reply(true, nil)
+		case "window-change":
+			if len(req.Payload) >= 8 {
+				w := binary.BigEndian.Uint32(req.Payload[0:4])
+				h := binary.BigEndian.Uint32(req.Payload[4:8])
+				// This will be handled if we have a way to pass it to the TUI.
+				_ = w
+				_ = h
+			}
+			req.Reply(true, nil)
+		case "env":
 			req.Reply(true, nil)
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "admin" {
-				runAdminTUI(ch)
+				runAdminTUI(ch, reqs)
 				return
 			} else {
-				ch.Write([]byte("Welcome to Percycraft SSH Portal\n"))
+				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
 
 				if MCManager.IsRunning() {
-					ch.Write([]byte(fmt.Sprintf("Minecraft server is UP (Uptime: %s)\n", MCManager.GetUptime())))
+					ch.Write([]byte(fmt.Sprintf("Minecraft server is UP (Uptime: %s)\r\n", MCManager.GetUptime())))
 				} else {
-					ch.Write([]byte("Minecraft server is CLOSED\n"))
+					ch.Write([]byte("Minecraft server is CLOSED\r\n"))
 				}
 
 				ch.Write([]byte("Session active for port forwarding.\r\n"))

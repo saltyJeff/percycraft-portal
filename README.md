@@ -25,12 +25,14 @@ java-args = "-Xmx2G -Xms1G"
 ### Admin Access
 Log in to manage the server:
 ```bash
-ssh admin@your-portal-ip -p 2222
+ssh -L 8080:localhost:8080 -L 25565:localhost:25565 admin@your-portal-ip -p 2222
 ```
 Admins have access to a terminal UI with the following commands:
 - `stop`, `start`, `restart`: Manage the Minecraft server process.
 - `console`: Interactive RCON console to the Minecraft server.
 - `logs`: View and paginate server logs.
+
+Admins can also access files via the http://localhost:8080/ endpoint.
 
 ### Player Access
 Players connect using the shared `player` account:

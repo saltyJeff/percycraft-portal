@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,8 +15,30 @@ import (
 	"golang.org/x/term"
 )
 
-func runAdminTUI(ch ssh.Channel) {
+func runAdminTUI(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	t := term.NewTerminal(ch, "admin> ")
+
+	go func() {
+		for req := range reqs {
+			switch req.Type {
+			case "pty-req":
+				if len(req.Payload) >= 8 {
+					w := binary.BigEndian.Uint32(req.Payload[0:4])
+					h := binary.BigEndian.Uint32(req.Payload[4:8])
+					t.SetSize(int(w), int(h))
+				}
+				req.Reply(true, nil)
+			case "window-change":
+				if len(req.Payload) >= 8 {
+					w := binary.BigEndian.Uint32(req.Payload[0:4])
+					h := binary.BigEndian.Uint32(req.Payload[4:8])
+					t.SetSize(int(w), int(h))
+				}
+				req.Reply(true, nil)
+			}
+		}
+	}()
+
 	t.Write([]byte("--- Percycraft Portal Admin TUI ---\r\n"))
 	t.Write([]byte("Type 'help' for available commands.\r\n"))
 
