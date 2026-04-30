@@ -56,4 +56,8 @@ Players connect using the shared `player` account:
 ```bash
 ssh -L 25565:localhost:25565 player@your-portal-ip -p 2222
 ```
-Once connected via SSH, players can join the Minecraft server at `localhost`.
+Once connected, players are greeted with a TUI where they can use the following commands:
+- `status`: Show current server status and uptime.
+- `exit`, `quit`: Disconnect from the portal.
+
+Players can join the Minecraft server at `localhost` once the SSH tunnel is established.

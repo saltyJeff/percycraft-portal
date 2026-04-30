@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -138,46 +137,11 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 				ch.SendRequest("exit-status", false, ssh.Marshal(&status))
 				return
 			} else {
-				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
-
-				if MCManager.IsRunning() {
-					ch.Write([]byte(fmt.Sprintf("%s (Uptime: %s)\r\n", StatusRunning, MCManager.GetUptime())))
-				} else {
-					ch.Write([]byte(StatusStopped + "\r\n"))
-				}
-
-				ch.Write([]byte("Session active for port forwarding.\r\n"))
-				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
-				ch.Write([]byte("Waiting for you to open a port forward...\r\n"))
-				ch.Write([]byte("If you didn't run this session with -L, make sure to exit and do so.\r\n"))
-				ch.Write([]byte(fmt.Sprintf("Command: ssh -L %d:localhost:%d %s@<this-ip> -p %s\r\n", MINECRAFT_PORT, MINECRAFT_PORT, username, sshPort)))
-				ch.Write([]byte("Then point your Minecraft client to 'localhost'.\r\n"))
-				ch.Write([]byte("Press CTRL+C to close.\r\n"))
-				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
-
-				connObj := GetConnection(connID)
-				if connObj != nil {
-					go func() {
-						for msg := range connObj.WriteCh {
-							ch.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
-						}
-					}()
-				}
-
-				// Listen for CTRL+C (\x03) to close the session
-				buf := make([]byte, 32)
-				for {
-					n, err := ch.Read(buf)
-					if err != nil {
-						return
-					}
-					if strings.Contains(string(buf[:n]), "\x03") {
-						ch.Write([]byte("\r\nGoodbye.\r\n"))
-						status := struct{ Status uint32 }{0}
-						ch.SendRequest("exit-status", false, ssh.Marshal(&status))
-						return
-					}
-				}
+				runPlayerTUI(connID, ch, username, sshPort)
+				// Send exit status 0
+				status := struct{ Status uint32 }{0}
+				ch.SendRequest("exit-status", false, ssh.Marshal(&status))
+				return
 			}
 		default:
 			req.Reply(false, nil)
