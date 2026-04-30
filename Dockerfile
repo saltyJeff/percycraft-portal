@@ -8,8 +8,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 # Copy source code
-COPY *.go ./
-COPY static/ ./static/
+COPY . .
 
 # Build the binary statically
 RUN CGO_ENABLED=0 GOOS=linux go build -o percycraft-portal .
