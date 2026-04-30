@@ -41,7 +41,7 @@ func main() {
 
 	go func() {
 		for event := range MCManager.Events {
-			BroadcastMessage("[Status] " + event)
+			BroadcastMsg("[Status] " + event)
 		}
 	}()
 

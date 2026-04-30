@@ -88,9 +88,7 @@ func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destP
 	}
 	defer ch.Close()
 
-	if conn := GetConnection(connID); conn != nil {
-		conn.SendNotification(fmt.Sprintf("[Portal] Port forward to %d established", destPort))
-	}
+	SendMsg(connID, fmt.Sprintf("[Portal] Port forward to %d established", destPort))
 
 	go ssh.DiscardRequests(reqs)
 
@@ -106,9 +104,7 @@ func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destP
 
 	<-errCh
 
-	if conn := GetConnection(connID); conn != nil {
-		conn.SendNotification(fmt.Sprintf("[Portal] Port forward to %d closed", destPort))
-	}
+	SendMsg(connID, fmt.Sprintf("[Portal] Port forward to %d closed", destPort))
 }
 
 func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role Role, sshPort string) {

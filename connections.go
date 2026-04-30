@@ -42,18 +42,18 @@ func GetConnection(id string) *Connection {
 	return connections[id]
 }
 
-func ForEachConnection(f func(*Connection)) {
+func BroadcastMsg(msg string) {
 	connectionsMu.RLock()
 	defer connectionsMu.RUnlock()
 	for _, conn := range connections {
-		f(conn)
+		conn.SendNotification(msg)
 	}
 }
 
-func BroadcastMessage(msg string) {
-	ForEachConnection(func(conn *Connection) {
+func SendMsg(id string, msg string) {
+	if conn := GetConnection(id); conn != nil {
 		conn.SendNotification(msg)
-	})
+	}
 }
 
 func (c *Connection) SendNotification(msg string) {
