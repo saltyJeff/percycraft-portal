@@ -10,7 +10,6 @@ import (
 type Config struct {
 	Port                  string `toml:"port"`
 	EnrollmentPassword    string `toml:"enrollment-password"`
-	AdminUser             string `toml:"admin-user"`
 	AdminPassword         string `toml:"admin-password"`
 	SSHHostPrivateKeyPath string `toml:"ssh-host-private-key-path"`
 	SSHHostPublicKeyPath  string `toml:"ssh-host-public-key-path"`
@@ -46,9 +45,6 @@ func (c *Config) Validate() error {
 	}
 	if c.EnrollmentPassword == "" {
 		return fmt.Errorf("missing required property: enrollment-password")
-	}
-	if c.AdminUser == "" {
-		return fmt.Errorf("missing required property: admin-user")
 	}
 	if c.AdminPassword == "" {
 		return fmt.Errorf("missing required property: admin-password")

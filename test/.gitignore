@@ -234,3 +234,4 @@ eula.txt
 *.json
 *.yml
 crash-reports/*
+*.bat

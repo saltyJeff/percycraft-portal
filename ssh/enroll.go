@@ -12,7 +12,7 @@ import (
 	"golang.org/x/term"
 )
 
-func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Addr, adminUser string) {
+func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Addr) {
 	logger := slog.With("module", "enrollment")
 	logger.Info("Starting enrollment session")
 
@@ -55,7 +55,7 @@ func runEnrollFlow(ch ssh.Channel, db *sql.DB, bcryptCost int, remoteAddr net.Ad
 		return
 	}
 
-	if username == adminUser || username == "enroll" || username == "admin" {
+	if username == "admin" || username == "enroll" {
 		logger.Warn("Enrollment rejected: Username not allowed", "username", username)
 		t.Write([]byte("\r\nRejected: This username is reserved.\r\n"))
 		return

@@ -31,7 +31,7 @@ class TestWebDAV(unittest.TestCase):
     def test_webdav_endpoint(self):
         local_port = free_local_port()
         fwd_proc = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             fwd_ports=[(local_port, consts.HTTP_PORT)],
             capture=False,

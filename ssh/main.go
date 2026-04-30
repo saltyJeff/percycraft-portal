@@ -59,7 +59,7 @@ func main() {
 	logger := slog.With("module", "server")
 
 	port := cfg.Port
-	adminUser := cfg.AdminUser
+	
 	adminPasswordHash := cfg.AdminPassword
 	enrollmentPasswordHash := cfg.EnrollmentPassword
 
@@ -76,7 +76,7 @@ func main() {
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
 			user := c.User()
-			if user == adminUser {
+			if user == "admin" {
 				if adminPasswordHash == "" {
 					return nil, fmt.Errorf("admin password not configured")
 				}
@@ -173,11 +173,11 @@ func main() {
 			continue
 		}
 
-		go handleConnection(nConn, config, db, cfg.BcryptCost, adminUser)
+		go handleConnection(nConn, config, db, cfg.BcryptCost)
 	}
 }
 
-func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int, adminUser string) {
+func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcryptCost int) {
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -219,7 +219,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, db *sql.DB, bcry
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User(), adminUser)
+			go handleSession(ch, reqs, role, db, bcryptCost, sshConn.RemoteAddr(), sshConn.User())
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -266,7 +266,7 @@ func handleForward(username string, newChan ssh.NewChannel, destAddr string, des
 	<-errCh
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string, adminUser string) {
+func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sql.DB, bcryptCost int, remoteAddr net.Addr, username string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -276,7 +276,7 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, db *sq
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "enroll" {
-				runEnrollFlow(ch, db, bcryptCost, remoteAddr, adminUser)
+				runEnrollFlow(ch, db, bcryptCost, remoteAddr)
 				return
 			} else if role == "admin" {
 				runAdminTUI(ch, db)

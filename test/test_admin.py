@@ -20,7 +20,7 @@ class TestAdminTUI(unittest.TestCase):
 
     def test_admin_help_command(self):
         stdout, stderr, _ = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             inputs=["help", "exit"],
         )
@@ -30,7 +30,7 @@ class TestAdminTUI(unittest.TestCase):
 
     def test_admin_connected_command(self):
         stdout, _, _ = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             inputs=["connected", "exit"],
         )

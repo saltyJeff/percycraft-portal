@@ -26,7 +26,7 @@ class TestSSHServer(unittest.TestCase):
 
     def test_01_admin_allowed_port_forward(self):
         fwd_proc = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             fwd_ports=[(25566, consts.MINECRAFT_PORT)],
             capture=False,
@@ -38,7 +38,7 @@ class TestSSHServer(unittest.TestCase):
 
     def test_02_admin_prohibited_port_forward(self):
         fwd_proc = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             fwd_ports=[(8081, consts.HTTP_PORT)],
             capture=False,

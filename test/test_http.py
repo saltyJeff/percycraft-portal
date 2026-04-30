@@ -33,7 +33,7 @@ class TestHTTPAPI(unittest.TestCase):
     def test_logged_in_endpoint_with_forwarding(self):
         local_port = free_local_port()
         fwd_proc = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             fwd_ports=[(local_port, consts.MINECRAFT_PORT)],
             capture=False,
@@ -47,8 +47,8 @@ class TestHTTPAPI(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{consts.HTTP_PORT}/minecraft-tunnels") as resp:
                 self.assertEqual(resp.status, 200)
                 parsed = json.loads(resp.read())
-                self.assertIn("jeff", parsed)
-                self.assertGreater(parsed["jeff"], 0)
+                self.assertIn("admin", parsed)
+                self.assertGreater(parsed["admin"], 0)
 
             trigger.close()
         finally:

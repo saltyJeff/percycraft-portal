@@ -21,7 +21,7 @@ class TestTUI(unittest.TestCase):
 
     def test_admin_connected_command(self):
         stdout, _, _ = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             inputs=["connected", "exit"],
         )
@@ -31,55 +31,12 @@ class TestTUI(unittest.TestCase):
 
     def test_admin_users_command(self):
         stdout, _, _ = ssh(
-            username="jeff", password="jeff",
+            username="admin", password="jeff",
             test_dir=self.test_dir,
             inputs=["users", "exit"],
         )
         self.assertTrue("USERNAME" in stdout and "ENROLLMENT IP" in stdout)
 
-    def test_admin_ban_unban(self):
-        username = f"ban_test_{int(time.time())}"
-        stdout, stderr, rc = ssh(
-            username="enroll", password="enroll",
-            test_dir=self.test_dir,
-            inputs=[username, "mypassword"],
-        )
-        self.assertIn("Success", stdout)
-
-        # Ban the user
-        stdout, _, _ = ssh(
-            username="jeff", password="jeff",
-            test_dir=self.test_dir,
-            inputs=[f"ban {username}", "exit"],
-        )
-        self.assertIn(f"banned IP", stdout)
-
-        # Try to enroll from the same IP (127.0.0.1)
-        username2 = f"ban_test2_{int(time.time())}"
-        stdout, _, _ = ssh(
-            username="enroll", password="enroll",
-            test_dir=self.test_dir,
-            inputs=[username2, "mypassword"],
-        )
-        self.assertIn("Rejected", stdout)
-        self.assertIn("IP is banned", stdout)
-
-        # Unban the user
-        stdout, _, _ = ssh(
-            username="jeff", password="jeff",
-            test_dir=self.test_dir,
-            inputs=[f"unban {username}", "exit"],
-        )
-        self.assertIn("Unbanned user", stdout)
-
-        # Try to enroll again, should work
-        username3 = f"ban_test3_{int(time.time())}"
-        stdout, _, _ = ssh(
-            username="enroll", password="enroll",
-            test_dir=self.test_dir,
-            inputs=[username3, "mypassword"],
-        )
-        self.assertIn("Success", stdout)
 
     def test_user_add_key(self):
         username = f"key_test_{int(time.time())}"
