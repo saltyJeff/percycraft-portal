@@ -288,9 +288,23 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, bcrypt
 				ch.Write([]byte("Press CTRL+C to close.\r\n"))
 				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
 
+				statusCh := MCManager.Subscribe()
+				defer MCManager.Unsubscribe(statusCh)
+
 				go func() {
-					for msg := range notifier {
-						ch.Write([]byte(fmt.Sprintf("\r\n[Portal] %s\r\n", msg)))
+					for {
+						select {
+						case msg, ok := <-notifier:
+							if !ok {
+								return
+							}
+							ch.Write([]byte(fmt.Sprintf("\r\n[Portal] %s\r\n", msg)))
+						case msg, ok := <-statusCh:
+							if !ok {
+								return
+							}
+							ch.Write([]byte(fmt.Sprintf("\r\n[Status] %s\r\n", msg)))
+						}
 					}
 				}()
 
