@@ -47,6 +47,12 @@ func main() {
 		os.Exit(0)
 	}()
 
+	go func() {
+		for event := range MCManager.Events {
+			BroadcastStatus(event)
+		}
+	}()
+
 	StartHTTPServer(serverPath)
 
 	logger := slog.With("module", "server")

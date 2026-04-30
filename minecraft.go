@@ -20,11 +20,12 @@ type MinecraftManager struct {
 	serverPath string
 	cfg        *Config
 
-	statusSubs map[chan string]struct{}
+	Events chan string
 }
 
 var MCManager = &MinecraftManager{
 	logger: slog.With("module", "minecraft"),
+	Events: make(chan string, 10),
 }
 
 func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
@@ -171,40 +172,10 @@ func (m *MinecraftManager) IsRunning() bool {
 	return m.running
 }
 
-func (m *MinecraftManager) Subscribe() chan string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.statusSubs == nil {
-		m.statusSubs = make(map[chan string]struct{})
-	}
-
-	ch := make(chan string, 10)
-	m.statusSubs[ch] = struct{}{}
-	return ch
-}
-
-func (m *MinecraftManager) Unsubscribe(ch chan string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	delete(m.statusSubs, ch)
-	// We don't close the channel here because the sender might still be broadcasting
-	// or the receiver might be in the middle of a select.
-	// Actually, closing is fine if we are sure no one will send to it.
-	// But broadcastStatus checks the map. So once it's deleted, no one will send.
-	// However, a goroutine might be blocked on ch <- msg.
-}
-
 func (m *MinecraftManager) broadcastStatus(msg string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	for ch := range m.statusSubs {
-		select {
-		case ch <- msg:
-		default:
-			// Buffer full, skip this subscriber
-		}
+	select {
+	case m.Events <- msg:
+	default:
+		// Drop if buffer full
 	}
 }

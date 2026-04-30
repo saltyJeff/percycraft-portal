@@ -14,20 +14,20 @@ import (
 	"golang.org/x/term"
 )
 
-func runAdminTUI(ch ssh.Channel) {
+func runAdminTUI(connID string, ch ssh.Channel) {
 	t := term.NewTerminal(ch, "admin> ")
 
 	t.Write([]byte("--- Percycraft Portal Admin TUI ---\r\n"))
 	t.Write([]byte("Type 'help' for available commands.\r\n"))
 
-	statusCh := MCManager.Subscribe()
-	defer MCManager.Unsubscribe(statusCh)
-
-	go func() {
-		for msg := range statusCh {
-			t.Write([]byte(fmt.Sprintf("\r\n[Status] %s\r\n", msg)))
-		}
-	}()
+	connObj := GetConnection(connID)
+	if connObj != nil {
+		go func() {
+			for msg := range connObj.WriteCh {
+				t.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
+			}
+		}()
+	}
 
 	for {
 		line, err := t.ReadLine()

@@ -10,6 +10,10 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
+	id := nConn.RemoteAddr().String()
+	RegisterConnection(id)
+	defer UnregisterConnection(id)
+
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
 		nConn.Close()
@@ -29,7 +33,6 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 	}()
 
 	role := sshConn.Permissions.Extensions["role"]
-	notifier := make(chan string, 10)
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
@@ -46,7 +49,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 				}
 
 				if payload.DestPort == MINECRAFT_PORT || (role == "admin" && payload.DestPort == HTTP_PORT) {
-					go handleForward(newChannel, payload.DestAddr, payload.DestPort, notifier)
+					go handleForward(id, newChannel, payload.DestAddr, payload.DestPort)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to port %d is prohibited", payload.DestPort))
 				}
@@ -58,14 +61,14 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 			if err != nil {
 				continue
 			}
-			go handleSession(ch, reqs, role, sshConn.User(), notifier, sshPort)
+			go handleSession(id, ch, reqs, role, sshConn.User(), sshPort)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
 	}
 }
 
-func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32, notifier chan<- string) {
+func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destPort uint32) {
 	target := net.JoinHostPort(destAddr, strconv.Itoa(int(destPort)))
 	conn, err := net.Dial("tcp", target)
 	if err != nil {
@@ -80,10 +83,7 @@ func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32, not
 	}
 	defer ch.Close()
 
-	select {
-	case notifier <- fmt.Sprintf("Port forward to %d established", destPort):
-	default:
-	}
+	NotifyConnection(connID, fmt.Sprintf("Port forward to %d established", destPort))
 
 	go ssh.DiscardRequests(reqs)
 
@@ -99,13 +99,10 @@ func handleForward(newChan ssh.NewChannel, destAddr string, destPort uint32, not
 
 	<-errCh
 
-	select {
-	case notifier <- fmt.Sprintf("Port forward to %d closed", destPort):
-	default:
-	}
+	NotifyConnection(connID, fmt.Sprintf("Port forward to %d closed", destPort))
 }
 
-func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, username string, notifier <-chan string, sshPort string) {
+func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role string, username string, sshPort string) {
 	defer ch.Close()
 
 	for req := range reqs {
@@ -119,7 +116,7 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, userna
 		case "shell", "exec":
 			req.Reply(true, nil)
 			if role == "admin" {
-				runAdminTUI(ch)
+				runAdminTUI(connID, ch)
 				return
 			} else {
 				ch.Write([]byte("Welcome to Percycraft SSH Portal\r\n"))
@@ -139,25 +136,15 @@ func handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, role string, userna
 				ch.Write([]byte("Press CTRL+C to close.\r\n"))
 				ch.Write([]byte("-----------------------------------------------------------------\r\n"))
 
-				statusCh := MCManager.Subscribe()
-				defer MCManager.Unsubscribe(statusCh)
-
-				go func() {
-					for {
-						select {
-						case msg, ok := <-notifier:
-							if !ok {
-								return
-							}
-							ch.Write([]byte(fmt.Sprintf("\r\n[Portal] %s\r\n", msg)))
-						case msg, ok := <-statusCh:
-							if !ok {
-								return
-							}
-							ch.Write([]byte(fmt.Sprintf("\r\n[Status] %s\r\n", msg)))
+				connObj := GetConnection(connID)
+				if connObj != nil {
+					go func() {
+						for msg := range connObj.WriteCh {
+							ch.Write([]byte(fmt.Sprintf("\r\n%s\r\n", msg)))
 						}
-					}
-				}()
+					}()
+				}
+
 
 				// Keep session open until client disconnects
 				io.Copy(io.Discard, ch)
