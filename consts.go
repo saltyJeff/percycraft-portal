@@ -7,3 +7,10 @@ const (
 	HTTP_PORT      = 8080
 	SSH_PORT       = 2222
 )
+
+type Role string
+
+const (
+	RoleAdmin  Role = "admin"
+	RolePlayer Role = "player"
+)

@@ -41,7 +41,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 
 	for newChannel := range chans {
 		if newChannel.ChannelType() == "direct-tcpip" {
-			if role == "admin" || role == "player" {
+			if role == string(RoleAdmin) || role == string(RolePlayer) {
 				var payload struct {
 					DestAddr   string
 					DestPort   uint32
@@ -130,19 +130,15 @@ func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role
 			req.Reply(true, nil)
 		case "shell", "exec":
 			req.Reply(true, nil)
-			if role == "admin" {
+			switch Role(role) {
+			case RoleAdmin:
 				runAdminTUI(connID, ch)
-				// Send exit status 0
-				status := struct{ Status uint32 }{0}
-				ch.SendRequest("exit-status", false, ssh.Marshal(&status))
-				return
-			} else {
+			case RolePlayer:
 				runPlayerTUI(connID, ch, username, sshPort)
-				// Send exit status 0
-				status := struct{ Status uint32 }{0}
-				ch.SendRequest("exit-status", false, ssh.Marshal(&status))
-				return
 			}
+			status := struct{ Status uint32 }{0}
+			ch.SendRequest("exit-status", false, ssh.Marshal(&status))
+			return
 		default:
 			req.Reply(false, nil)
 		}
@@ -155,12 +151,12 @@ func validate_forward_connection(role string, destAddr string, destPort uint32) 
 		return false
 	}
 
-	switch role {
-	case "player":
+	switch Role(role) {
+	case RolePlayer:
 		if destPort == MINECRAFT_PORT {
 			return true
 		}
-	case "admin":
+	case RoleAdmin:
 		if destPort == MINECRAFT_PORT || destPort == HTTP_PORT {
 			return true
 		}
@@ -185,7 +181,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
 			switch c.User() {
-			case "admin":
+			case string(RoleAdmin):
 				if adminPasswordHash == "" {
 					return nil, fmt.Errorf("admin password not configured")
 				}
@@ -193,11 +189,11 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 				if err == nil {
 					return &ssh.Permissions{
 						Extensions: map[string]string{
-							"role": "admin",
+							"role": string(RoleAdmin),
 						},
 					}, nil
 				}
-			case "player":
+			case string(RolePlayer):
 				if playerPasswordHash == "" {
 					return nil, fmt.Errorf("player password not configured")
 				}
@@ -205,7 +201,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 				if err == nil {
 					return &ssh.Permissions{
 						Extensions: map[string]string{
-							"role": "player",
+							"role": string(RolePlayer),
 						},
 					}, nil
 				}
