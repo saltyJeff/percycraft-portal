@@ -21,26 +21,40 @@ SSH_PORT = consts.SSH_PORT
 def kill_proc_tree(proc: subprocess.Popen) -> None:
     """Terminate a process and all its children.
 
-    On Windows, plain kill() only sends TerminateProcess to the direct
-    child; Java (spawned by the Go binary) is left orphaned and keeps
-    port consts.MINECRAFT_PORT bound across test runs. taskkill /F /T kills the whole job.
+    On Windows, taskkill /F /T kills the whole job.
+    On Unix, we send SIGTERM to the process group.
     """
-    try:
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-            capture_output=True,
-        )
-    except Exception:
-        pass
+    import sys
+    import signal
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
     proc.wait()
 
 
 def start_server(test_dir: str) -> subprocess.Popen:
     """Launch the portal binary and return its Popen handle."""
     server_exe = os.path.join(test_dir, "server.exe")
+    kwargs = {}
+    if os.name != "nt":
+        kwargs["start_new_session"] = True
     return subprocess.Popen(
         [server_exe, "--server-path=.\\"],
         cwd=test_dir,
+        **kwargs
     )
 
 
@@ -179,7 +193,7 @@ def ssh(
     if not fwd_ports and not inputs:
         cmd += ["-N"]
     elif not fwd_ports:
-        cmd += ["-T"]
+        cmd += ["-tt"]
     cmd += extra_flags
     cmd.append(f"{username}@{host}")
 
