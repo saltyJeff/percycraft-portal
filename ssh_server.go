@@ -66,7 +66,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 			if err != nil {
 				continue
 			}
-			go handleSession(id, ch, reqs, role, sshPort)
+			go handleSession(id, sshConn, ch, reqs, role, sshPort)
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
@@ -107,7 +107,8 @@ func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destP
 	SendMsg(connID, fmt.Sprintf("[Portal] Port forward to %d closed", destPort))
 }
 
-func handleSession(connID string, ch ssh.Channel, reqs <-chan *ssh.Request, role Role, sshPort string) {
+func handleSession(connID string, sshConn *ssh.ServerConn, ch ssh.Channel, reqs <-chan *ssh.Request, role Role, sshPort string) {
+	defer sshConn.Close()
 	defer ch.Close()
 
 	for req := range reqs {
