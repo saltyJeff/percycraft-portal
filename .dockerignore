@@ -1,0 +1,14 @@
+# Ignore everything
+*
+
+# Allow only Go source files, module files, and the static folder
+!*.go
+!go.mod
+!go.sum
+!static/
+
+# Explicitly exclude tests and caches (redundant but safe)
+test/
+.pytest_cache/
+*.test
+*.out
