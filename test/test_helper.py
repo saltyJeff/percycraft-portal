@@ -190,31 +190,68 @@ def ssh(
     ]
     for local, remote in fwd_ports:
         cmd += ["-L", f"{local}:127.0.0.1:{remote}"]
-    if not fwd_ports and not inputs:
-        cmd += ["-N"]
-    elif not fwd_ports:
-        cmd += ["-tt"]
+    cmd += ["-T"] # Disable pseudo-terminal allocation for better piping
     cmd += extra_flags
     cmd.append(f"{username}@{host}")
 
     if capture:
+        stdin_data = "".join(line if line.endswith("\n") else line + "\n"
+                             for line in inputs)
+        
         proc = subprocess.Popen(
             cmd, env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            bufsize=1,
         )
+        
+        stdout_data = []
+        stderr_data = []
+        
+        def _read_stdout():
+            try:
+                for line in proc.stdout:
+                    stdout_data.append(line)
+            except Exception: pass
+
+        def _read_stderr():
+            try:
+                for line in proc.stderr:
+                    stderr_data.append(line)
+            except Exception: pass
+
+        t_out = threading.Thread(target=_read_stdout, daemon=True)
+        t_err = threading.Thread(target=_read_stderr, daemon=True)
+        t_out.start()
+        t_err.start()
+
         try:
-            stdin_data = "".join(line if line.endswith("\n") else line + "\n"
-                                 for line in inputs)
-            stdout, stderr = proc.communicate(input=stdin_data or None,
-                                              timeout=timeout)
-        finally:
+            for line in inputs:
+                if not line.endswith("\n"):
+                    line += "\n"
+                proc.stdin.write(line)
+                proc.stdin.flush()
+                time.sleep(0.2) # Delay for TUI processing
+            
+            proc.stdin.close()
+            
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            
+            t_out.join(timeout=1)
+            t_err.join(timeout=1)
+            
+            return "".join(stdout_data), "".join(stderr_data), proc.returncode
+        except Exception:
             proc.kill()
-            proc.wait()
+            return "".join(stdout_data), "".join(stderr_data), -1
+        finally:
             _remove(askpass_path)
-        return stdout, stderr, proc.returncode
     else:
         proc = subprocess.Popen(cmd, env=env)
         # Caller must clean up; store askpass path so it can be removed later.

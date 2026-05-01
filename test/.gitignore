@@ -235,3 +235,9 @@ eula.txt
 *.yml
 crash-reports/*
 *.bat
+server.properties
+percycraft.toml
+id_ed25519
+id_ed25519.pub
+server.exe
+server
