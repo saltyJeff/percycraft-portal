@@ -64,8 +64,10 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 
 	m.cmd = exec.Command(javaPath, args...)
 	m.cmd.Dir = serverPath
+	setPlatformSpecificAttrs(m.cmd, *cfg.ServerPUID, *cfg.ServerPGID)
 
 	if err := m.cmd.Start(); err != nil {
+		m.cmd = nil
 		return fmt.Errorf("failed to start Minecraft server: %w", err)
 	}
 

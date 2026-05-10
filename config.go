@@ -15,6 +15,8 @@ type Config struct {
 	SSHHostPublicKeyPath  string `toml:"ssh-host-public-key-path"`
 	JavaPath              string `toml:"java-path"`
 	JavaArgs              string `toml:"java-args"`
+	ServerPUID            *int   `toml:"server-puid"`
+	ServerPGID            *int   `toml:"server-pgid"`
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -26,6 +28,15 @@ func LoadConfig(path string) (*Config, error) {
 
 	if err := toml.Unmarshal(data, &cfg); err != nil {
 		return nil, err
+	}
+
+	if cfg.ServerPUID == nil {
+		uid := os.Getuid()
+		cfg.ServerPUID = &uid
+	}
+	if cfg.ServerPGID == nil {
+		gid := os.Getgid()
+		cfg.ServerPGID = &gid
 	}
 
 	if err := cfg.Validate(); err != nil {

@@ -32,6 +32,8 @@ admin-password = "$2a$..." # bcrypt hash for admin@
 player-password = "$2a$..." # bcrypt hash for player@
 ssh-host-private-key-path = "./id_ed25519"
 ssh-host-public-key-path = "./id_ed25519.pub"
+server-puid = 1000
+server-pgid = 1000
 java-args = "-Xmx6g -XX:+UseZGC"
 ```
 

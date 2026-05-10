@@ -53,7 +53,7 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 					continue
 				}
 
-				if validate_forward_connection(role, payload.DestAddr, payload.DestPort) {
+				if validateForwardConnection(role, payload.DestAddr, payload.DestPort) {
 					go handleForward(id, newChannel, payload.DestAddr, payload.DestPort)
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to %s:%d is prohibited", payload.DestAddr, payload.DestPort))
@@ -136,7 +136,7 @@ func handleSession(connID string, sshConn *ssh.ServerConn, ch ssh.Channel, reqs 
 	}
 }
 
-func validate_forward_connection(role Role, destAddr string, destPort uint32) bool {
+func validateForwardConnection(role Role, destAddr string, destPort uint32) bool {
 	if destAddr != "localhost" && destAddr != "127.0.0.1" {
 		slog.Warn("Rejected port forward: non-localhost destination", "destAddr", destAddr)
 		return false
