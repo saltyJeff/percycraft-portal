@@ -160,7 +160,7 @@ func validateForwardConnection(role Role, destAddr string, destPort uint32) bool
 func StartSSHServer(cfg *Config, serverPath string) error {
 	logger := slog.With("module", "ssh-server")
 
-	port := cfg.Port
+	port := strconv.Itoa(cfg.Port)
 	adminPasswordHash := cfg.AdminPassword
 	playerPasswordHash := cfg.PlayerPassword
 

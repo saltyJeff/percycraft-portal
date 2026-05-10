@@ -8,7 +8,7 @@ import (
 )
 
 type Config struct {
-	Port                  string `toml:"port"`
+	Port                  int    `toml:"port"`
 	PlayerPassword        string `toml:"player-password"`
 	AdminPassword         string `toml:"admin-password"`
 	SSHHostPrivateKeyPath string `toml:"ssh-host-private-key-path"`
@@ -47,7 +47,7 @@ func LoadConfig(path string) (*Config, error) {
 }
 
 func (c *Config) Validate() error {
-	if c.Port == "" {
+	if c.Port == 0 {
 		return fmt.Errorf("missing required property: port")
 	}
 	if c.PlayerPassword == "" {

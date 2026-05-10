@@ -27,7 +27,7 @@ Docker security benefits:
 
 ### Sample Configuration (`percycraft.toml`)
 ```toml
-port = "2222"
+port = 2222
 admin-password = "$2a$..." # bcrypt hash for admin@
 player-password = "$2a$..." # bcrypt hash for player@
 ssh-host-private-key-path = "./id_ed25519"
