@@ -22,7 +22,7 @@ func CheckPrerequisites(serverPath string) (*Config, error) {
 		return nil, err
 	}
 
-	if err := overwriteProperties(serverPath); err != nil {
+	if err := overwriteProperties(serverPath, *cfg.ServerPUID, *cfg.ServerPGID); err != nil {
 		return nil, err
 	}
 
@@ -58,7 +58,7 @@ func ensureConfig(serverPath string) (*Config, error) {
 	return cfg, nil
 }
 
-func overwriteProperties(serverPath string) error {
+func overwriteProperties(serverPath string, uid, gid int) error {
 	logger := slog.With("module", "prereq")
 	spPath := filepath.Join(serverPath, "server.properties")
 	logger.Info("Loading/Creating server.properties", "path", spPath)
@@ -93,6 +93,9 @@ func overwriteProperties(serverPath string) error {
 	if _, err := p.Write(f, properties.UTF8); err != nil {
 		return fmt.Errorf("failed to write server.properties: %w", err)
 	}
+
+	chownFile(spPath, uid, gid)
+
 	logger.Info("server.properties configured successfully")
 	return nil
 }

@@ -67,12 +67,14 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	if err := os.MkdirAll(filepath.Join(serverPath, "logs"), 0755); err != nil {
 		return fmt.Errorf("failed to create logs directory: %w", err)
 	}
+	chownFile(filepath.Join(serverPath, "logs"), *cfg.ServerPUID, *cfg.ServerPGID)
 
 	consoleLogPath := filepath.Join(serverPath, "logs", "console.log")
 	logFile, err := os.OpenFile(consoleLogPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
 	if err != nil {
 		return fmt.Errorf("failed to open console log: %w", err)
 	}
+	chownFile(consoleLogPath, *cfg.ServerPUID, *cfg.ServerPGID)
 
 	m.cmd = exec.Command(javaPath, args...)
 	m.cmd.Dir = serverPath
@@ -299,4 +301,5 @@ func (m *MinecraftManager) appendCrashDetails(err error) {
 		fmt.Fprintf(f, "--- End of Minecraft Crash Report ---\n\n")
 	}
 	fmt.Fprintf(f, "=====================================================\n")
+	chownFile(logPath, *m.cfg.ServerPUID, *m.cfg.ServerPGID)
 }

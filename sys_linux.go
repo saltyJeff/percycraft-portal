@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -17,4 +18,19 @@ func setPlatformSpecificAttrs(cmd *exec.Cmd, uid, gid int) {
 			Gid: uint32(gid),
 		}
 	}
+}
+
+func chownFile(path string, uid, gid int) {
+	if uid < 0 || gid < 0 {
+		return
+	}
+	_ = os.Chown(path, uid, gid)
+}
+
+func getuid() int {
+	return os.Getuid()
+}
+
+func getgid() int {
+	return os.Getgid()
 }

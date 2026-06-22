@@ -31,11 +31,11 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	if cfg.ServerPUID == nil {
-		uid := os.Getuid()
+		uid := getuid()
 		cfg.ServerPUID = &uid
 	}
 	if cfg.ServerPGID == nil {
-		gid := os.Getgid()
+		gid := getgid()
 		cfg.ServerPGID = &gid
 	}
 
