@@ -3,6 +3,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
@@ -24,7 +25,9 @@ func chownFile(path string, uid, gid int) {
 	if uid < 0 || gid < 0 {
 		return
 	}
-	_ = os.Chown(path, uid, gid)
+	if err := os.Chown(path, uid, gid); err != nil {
+		slog.Error("Failed to chown file", "path", path, "uid", uid, "gid", gid, "error", err)
+	}
 }
 
 func getuid() int {

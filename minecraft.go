@@ -62,7 +62,7 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	}
 	args = append(args, "-jar", "minecraft.jar", "nogui")
 
-	m.logger.Info("Starting Minecraft server", "javaPath", javaPath, "args", args, "dir", serverPath)
+	m.logger.Info("Starting Minecraft server", "javaPath", javaPath, "args", args, "dir", serverPath, "uid", *cfg.ServerPUID, "gid", *cfg.ServerPGID)
 
 	if err := os.MkdirAll(filepath.Join(serverPath, "logs"), 0755); err != nil {
 		return fmt.Errorf("failed to create logs directory: %w", err)
@@ -80,6 +80,7 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 	m.cmd.Dir = serverPath
 	m.cmd.Stdout = logFile
 	m.cmd.Stderr = logFile
+	m.cmd.Env = append(os.Environ(), "HOME="+serverPath)
 	setPlatformSpecificAttrs(m.cmd, *cfg.ServerPUID, *cfg.ServerPGID)
 
 	if err := m.cmd.Start(); err != nil {
