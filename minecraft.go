@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -62,14 +64,29 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 
 	m.logger.Info("Starting Minecraft server", "javaPath", javaPath, "args", args, "dir", serverPath)
 
+	if err := os.MkdirAll(filepath.Join(serverPath, "logs"), 0755); err != nil {
+		return fmt.Errorf("failed to create logs directory: %w", err)
+	}
+
+	consoleLogPath := filepath.Join(serverPath, "logs", "console.log")
+	logFile, err := os.OpenFile(consoleLogPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+	if err != nil {
+		return fmt.Errorf("failed to open console log: %w", err)
+	}
+
 	m.cmd = exec.Command(javaPath, args...)
 	m.cmd.Dir = serverPath
+	m.cmd.Stdout = logFile
+	m.cmd.Stderr = logFile
 	setPlatformSpecificAttrs(m.cmd, *cfg.ServerPUID, *cfg.ServerPGID)
 
 	if err := m.cmd.Start(); err != nil {
+		logFile.Close()
 		m.cmd = nil
 		return fmt.Errorf("failed to start Minecraft server: %w", err)
 	}
+
+	_ = os.Remove(filepath.Join(serverPath, "logs", "percycraft-last-crash.log"))
 
 	m.startTime = time.Now()
 	m.running = true
@@ -77,6 +94,8 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 
 	go func() {
 		err := m.cmd.Wait()
+		logFile.Close()
+
 		m.mu.Lock()
 		m.running = false
 		m.cmd = nil
@@ -89,6 +108,7 @@ func (m *MinecraftManager) Start(serverPath string, cfg *Config) error {
 				exitCode = exitErr.ExitCode()
 			}
 			m.broadcastStatus(fmt.Sprintf("%s (%d)", StatusCrashed, exitCode))
+			m.appendCrashDetails(err)
 		} else {
 			m.broadcastStatus(StatusStopped)
 		}
@@ -193,4 +213,90 @@ func (m *MinecraftManager) broadcastStatus(msg string) {
 	default:
 		// Drop if buffer full
 	}
+}
+
+func getLatestCrashReport(serverPath string) (string, string, error) {
+	crashDir := filepath.Join(serverPath, "crash-reports")
+	files, err := os.ReadDir(crashDir)
+	if err != nil {
+		return "", "", err
+	}
+
+	var latestFile os.DirEntry
+	var latestTime time.Time
+
+	for _, file := range files {
+		if file.IsDir() {
+			continue
+		}
+		info, err := file.Info()
+		if err != nil {
+			continue
+		}
+		if info.ModTime().After(latestTime) {
+			latestTime = info.ModTime()
+			latestFile = file
+		}
+	}
+
+	if latestFile == nil {
+		return "", "", fmt.Errorf("no crash reports found")
+	}
+
+	if time.Since(latestTime) > 1*time.Minute {
+		return "", "", fmt.Errorf("latest crash report is too old")
+	}
+
+	path := filepath.Join(crashDir, latestFile.Name())
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", err
+	}
+
+	return latestFile.Name(), string(content), nil
+}
+
+func (m *MinecraftManager) appendCrashDetails(err error) {
+	logPath := filepath.Join(m.serverPath, "logs", "percycraft-last-crash.log")
+	f, openErr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if openErr != nil {
+		m.logger.Error("Failed to open crash log file", "error", openErr)
+		return
+	}
+	defer f.Close()
+
+	fmt.Fprintf(f, "=== MINECRAFT SERVER CRASHED / STOPPED WITH ERROR ===\n")
+	fmt.Fprintf(f, "Exit Error: %v\n", err)
+	fmt.Fprintf(f, "Time: %s\n\n", time.Now().Format(time.RFC3339))
+
+	consoleLogPath := filepath.Join(m.serverPath, "logs", "console.log")
+	if consoleBytes, readErr := os.ReadFile(consoleLogPath); readErr == nil && len(consoleBytes) > 0 {
+		fmt.Fprintf(f, "--- JVM Console Output (stdout/stderr) ---\n")
+		lines := strings.Split(string(consoleBytes), "\n")
+		start := 0
+		if len(lines) > 100 {
+			start = len(lines) - 100
+		}
+		for i := start; i < len(lines); i++ {
+			fmt.Fprintln(f, lines[i])
+		}
+		fmt.Fprintf(f, "--- End of JVM Console Output ---\n\n")
+	}
+
+	if crashName, crashContent, crashErr := getLatestCrashReport(m.serverPath); crashErr == nil {
+		fmt.Fprintf(f, "--- Minecraft Crash Report (%s) ---\n", crashName)
+		lines := strings.Split(crashContent, "\n")
+		limit := 150
+		if len(lines) < limit {
+			limit = len(lines)
+		}
+		for i := 0; i < limit; i++ {
+			fmt.Fprintln(f, lines[i])
+		}
+		if len(lines) > limit {
+			fmt.Fprintf(f, "... [Truncated %d lines. See crash-reports/%s for full report] ...\n", len(lines)-limit, crashName)
+		}
+		fmt.Fprintf(f, "--- End of Minecraft Crash Report ---\n\n")
+	}
+	fmt.Fprintf(f, "=====================================================\n")
 }

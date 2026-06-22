@@ -146,25 +146,34 @@ func runRconConsole(t *term.Terminal) {
 
 func paginateLogs(ch ssh.Channel, t *term.Terminal, serverPath string) {
 	logPath := filepath.Join(serverPath, "logs", "latest.log")
-	file, err := os.Open(logPath)
-	if err != nil {
-		fmt.Fprintf(t, "Error opening log file: %v\r\n", err)
-		return
-	}
-	defer file.Close()
+	crashLogPath := filepath.Join(serverPath, "logs", "percycraft-last-crash.log")
 
 	var lines []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
+
+	// Read standard latest.log
+	file, err := os.Open(logPath)
+	if err == nil {
+		scanner := bufio.NewScanner(file)
+		for scanner.Scan() {
+			lines = append(lines, scanner.Text())
+		}
+		file.Close()
 	}
-	if err := scanner.Err(); err != nil {
-		fmt.Fprintf(t, "Error reading log file: %v\r\n", err)
-		return
+
+	// Read percycraft-last-crash.log if it exists and combine it in memory
+	if crashFile, err := os.Open(crashLogPath); err == nil {
+		if len(lines) > 0 {
+			lines = append(lines, "") // Add an empty line separator
+		}
+		scanner := bufio.NewScanner(crashFile)
+		for scanner.Scan() {
+			lines = append(lines, scanner.Text())
+		}
+		crashFile.Close()
 	}
 
 	if len(lines) == 0 {
-		fmt.Fprint(t, "Log file is empty.\r\n")
+		fmt.Fprint(t, "Log file is empty or could not be opened.\r\n")
 		return
 	}
 
