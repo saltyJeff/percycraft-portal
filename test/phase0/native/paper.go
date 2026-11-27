@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"time"
 
@@ -22,6 +23,7 @@ const (
 // It is not the production forwarding path.
 func paperHandoff(front net.Conn, in *bufio.Reader, out io.Writer, name string, expectedID [16]byte, settings raw) error {
 	const host = "127.0.0.1"
+	log.Print("disposable Paper dial requested after password acceptance")
 	back, err := net.DialTimeout("tcp4", paperAddress, 3*time.Second)
 	if err != nil {
 		return err

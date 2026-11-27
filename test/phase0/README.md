@@ -41,7 +41,14 @@ go test ./native -run '^$' -fuzz '^FuzzDialogResponse$' -fuzztime 10s
 3. Submit `test`. Expect `Probe: encrypted password accepted. No Paper connection opened.` This disconnect is intentional. Reconnect and submit `wrong`; expect `Probe: password rejected. No Paper connection opened.` Reconnect once more and leave without submitting. If the dialog or expected message does not appear, record the exact client error and whether the dialog was visible. Do not share account tokens or credentials.
 4. Stop the probe with Ctrl+C.
 
-This check proves live login and dialog behavior, not vanilla gameplay. For the separate world-join check, run the probe with `--fixture-backend` inside the disposable Paper network namespace and connect via a loopback-only local transport. Do not expose Paper or the runner. Confirm world join, movement, chunk display and a basic interaction; confirm no backend dial on cancel or wrong password. The automated fixture does not currently provide that manual client transport.
+## Manual vanilla world check
+
+1. Stop the backend-free probe if running. From the repo root, run `./test/phase0/verify.ps1 -AcceptMinecraftEula -ManualNative` and wait for `Vanilla probe ready`. The relay binds only `127.0.0.1:25570` and uses `docker exec` to reach the probe inside the disposable namespace. No Docker ports are published. Do not run this with a remote Docker engine.
+2. Connect from the same signed-in vanilla 26.3 client. Try `wrong`, then reconnect and disconnect without submitting. Neither attempt should reach Paper. Use the `docker logs -f` command printed by the script to check that neither attempt produces `disposable Paper dial requested after password acceptance`.
+3. Reconnect and submit `test`. Expect to join the world rather than receive the backend-free success message. Verify movement, chunk display, and a basic block interaction within the three-minute gameplay session. Report where any failure occurs.
+4. Disconnect and press Ctrl+C in the fixture terminal to remove the relay, containers, and temporary world.
+
+To check the transport without a game client, run `./test/phase0/verify.ps1 -AcceptMinecraftEula -ManualNative -CheckTransport`. It opens two consecutive connections through the host relay, checks the native encryption request on each, and exits. This passed on Docker Desktop; it does not authenticate a Minecraft account or join a world.
 
 ## Observations and remaining checks
 
