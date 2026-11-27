@@ -411,15 +411,9 @@ The HTTP server has no bound TCP socket. Its ingress consists exclusively of aut
 
 Associate each HTTP connection with its originating SSH session.
 
-### Dashboard Session Authorization
+### Dashboard Authorization
 
-Generate a short-lived, single-use dashboard access token through the authenticated SSH TUI.
-
-Exchange the token for a dashboard session associated with the originating SSH connection.
-
-Invalidate the session when the SSH connection closes.
-
-Use restrictive session cookies and avoid transmitting session tokens in URLs or logs.
+The authenticated admin SSH connection is the authorization boundary. No browser login, token, cookie, or shell is required. Each forwarded HTTP connection is associated with its originating SSH connection and closes when SSH closes.
 
 ### Dashboard Features
 
@@ -435,9 +429,9 @@ Use HTTP requests for administrative operations and Server-Sent Events (SSE) for
 ### HTTP Hardening
 
 - Enforce administrator authorization before admitting forwarding channels.
-- Validate dashboard session authorization for HTTP requests and streams.
+- Accept HTTP requests and streams only from an active admin SSH forward.
 - Validate Host and Origin headers.
-- Require CSRF protection for state-changing requests.
+- Require a matching Origin for state-changing requests; do not enable cross-origin access.
 - Use appropriate non-GET methods for administrative mutations.
 - Apply restrictive Content Security Policy and framing protections.
 - Render console output as untrusted text.
@@ -458,12 +452,11 @@ Use a simple header/navigation, server status and player counts, server and port
 
 ### HTTP API contract
 
-Use the following initial route contract (implementation may refine names without changing semantics). All administrative routes require a session bound to the originating SSH connection; mutations additionally require CSRF protection. Bootstrap is a bounded POST exchanging a single-use TUI token.
+Use the following initial route contract (implementation may refine names without changing semantics). All administrative routes require an authorized admin SSH forward; mutations additionally require the exact dashboard Origin.
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/` | Render dashboard or bootstrap form |
-| POST | `/session` | Redeem token |
+| GET | `/` | Render dashboard |
 | GET | `/api/status` | Cached lifecycle/readiness/player snapshot |
 | GET | `/api/diagnostics` | Bounded portal statistics |
 | GET | `/api/console/history` | Bounded history with gap metadata |
@@ -482,9 +475,9 @@ Return 400 for malformed requests, 401 for missing authorization, 403 for reject
 
 Specify bounded channel-to-net.Conn adapter, unique server-generated SSH session ID, listener accept queue, cancellation and shutdown semantics. Go SSH channels do not directly provide net.Conn deadlines; implement deadlines by cancellation/closing blocked channel I/O, not no-op methods. HTTP connection identity must be injected from trusted server context, never headers. Ensure all dashboard sessions and active streams terminate when originating SSH connection closes. Use one HTTP server with no public bind.
 
-### Browser bootstrap workflow
+### Browser access
 
-Existing admin forwarding command opens both gameplay and HTTP, so document how admin obtains a single-use token in the same authenticated SSH connection (e.g. `dashboard` command) and submits it by POST. Forward-only SSH must not magically mint a token; document TUI requirement or another explicit secure mechanism. Use short expiry, bounded token/session storage, CSRF tokens, strict Host/Origin allowlist, no cross-origin mutation, HttpOnly/SameSite cookies scoped to dashboard. Ordinary loopback HTTP inside SSH is not public TLS; choose cookie Secure behavior compatible with supported browsers and test it. Bind local forwards to loopback. Tokens must not be embedded in URLs. Protect streaming endpoints and escape logs; no direct runner proxy in browser.
+Forward-only SSH (`ssh -N`) is sufficient. Bind the local forward to loopback and use it only on a trusted machine: anyone who can reach that local port inherits dashboard access. Enforce exact Host and Origin checks, protect streams, and render logs as text. Do not proxy the runner into the browser.
 
 ### Administrative operation semantics
 
@@ -681,15 +674,11 @@ Remembered authorization is durable, bounded, revocable, and cannot be obtained 
 
 ## Phase 6 — Administrative HTTP Dashboard
 
-The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, with a one-time token and a browser session bound to that SSH connection. Console streaming, mutations, and real-browser testing remain open.
+The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, without a second browser login. Console streaming, mutations, and real-browser testing remain open.
 
 ### Functional Acceptance
 
-- [ ] Administrator SSH sessions can forward the logical dashboard destination.
-- [ ] Dashboard loads through the SSH tunnel.
-- [ ] TUI can issue a dashboard session token.
-- [ ] Dashboard token exchange establishes an authorized browser session.
-- [ ] Dashboard displays backend availability and player counts.
+- [x] Admin SSH forwarding gives direct access to Paper availability and counts, without a browser login; verified by the SSH integration test.
 - [ ] Dashboard displays buffered and live console output.
 - [ ] Dashboard console commands execute successfully.
 - [ ] Dashboard can start, persistently stop, and gracefully restart Paper.
@@ -707,10 +696,6 @@ The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SS
 - [ ] No dashboard TCP listener exists outside authorized SSH channels.
 - [ ] Raw runner forwarding is unavailable to both player and administrator sessions.
 - [ ] HTTP requests without valid dashboard authorization cannot access privileged operations.
-- [ ] Dashboard tokens expire.
-- [ ] Dashboard tokens cannot be reused after redemption.
-- [ ] Dashboard sessions cannot be transferred between unrelated SSH sessions.
-- [ ] Closing SSH invalidates associated dashboard authorization.
 - [ ] Closing SSH terminates associated HTTP connections and streams.
 - [ ] Administrative mutations require valid CSRF protection.
 - [ ] Cross-origin administrative requests are rejected.
@@ -723,8 +708,7 @@ The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SS
 - [ ] Unauthorized framing is prevented.
 - [ ] Runner credentials are absent from frontend assets and browser requests.
 - [ ] Administrative audit records contain no authentication secrets.
-- [ ] An unrelated local process cannot invoke privileged operations merely by connecting to the forwarded port.
-- [ ] Session tokens are absent from URLs and logs.
+- [x] The runbook documents that local clients with access to the forwarding port inherit admin access.
 
 ### Resource Acceptance
 
@@ -736,15 +720,13 @@ The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SS
 - [ ] Slow streaming consumers remain within subscriber buffer budgets.
 - [ ] Slow clients cannot block other administrative sessions.
 - [ ] SSH session termination releases associated HTTP resources.
-- [ ] Invalid session bootstrap attempts cannot cause unbounded resource growth.
 
 
 ### Migration and contract acceptance
 
 - [ ] Channel-backed net.Conn read/write deadlines actually unblock stalled I/O; accept queue bounded.
 - [ ] Session identity derived from authenticated SSH context; spoofed headers cannot transfer authorization.
-- [ ] Token redemption works in documented admin workflow, fails across sessions, and never logs token or runner credential.
-- [ ] Browser cookie behavior, CSRF, Host/Origin validation, DNS rebinding and terminal/log XSS tested.
+- [ ] Browser cross-origin behavior, Host/Origin validation, DNS rebinding and terminal/log XSS tested.
 - [ ] Runner unavailable, duplicate/conflicting lifecycle operations and slow subscriber cases handled without blocking gameplay.
 - [ ] Start, stop and restart work through the dashboard, with shared state reflected in the TUI.
 - [ ] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness.

@@ -2,12 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"html/template"
 	"io"
 	"net"
@@ -19,7 +14,6 @@ import (
 )
 
 const dashboardHost = "127.0.0.1:8080"
-const dashboardCookie = "percycraft_dashboard"
 
 type dashboard struct {
 	connections chan net.Conn
@@ -44,16 +38,10 @@ func (d *dashboard) Accept() (net.Conn, error) {
 	}
 }
 
-type dashboardSession struct {
-	ctx                      context.Context
-	mu                       sync.Mutex
-	token, session           [32]byte
-	tokenUntil, sessionUntil time.Time
-}
 type dashboardContextKey struct{}
 type dashboardConn struct {
 	net.Conn
-	owner *dashboardSession
+	owner context.Context
 }
 
 func newDashboard(ctx context.Context, status *externalStatus) *dashboard {
@@ -67,7 +55,7 @@ func newDashboard(ctx context.Context, status *externalStatus) *dashboard {
 	return d
 }
 
-func (d *dashboard) forward(ch ssh.NewChannel, s *dashboardSession, closeTransport func()) {
+func (d *dashboard) forward(ch ssh.NewChannel, owner context.Context, closeTransport func()) {
 	select {
 	case d.slots <- struct{}{}:
 		defer func() { <-d.slots }()
@@ -92,13 +80,13 @@ func (d *dashboard) forward(ch ssh.NewChannel, s *dashboardSession, closeTranspo
 	local, remote := net.Pipe()
 	defer local.Close()
 	defer remote.Close()
-	stop := context.AfterFunc(s.ctx, func() { _ = local.Close(); _ = remote.Close() })
+	stop := context.AfterFunc(owner, func() { _ = local.Close(); _ = remote.Close() })
 	defer stop()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	select {
-	case d.connections <- &dashboardConn{local, s}:
-	case <-s.ctx.Done():
+	case d.connections <- &dashboardConn{local, owner}:
+	case <-owner.Done():
 		return
 	case <-d.done:
 		return
@@ -117,61 +105,18 @@ func (d *dashboard) forward(ch ssh.NewChannel, s *dashboardSession, closeTranspo
 	<-ended
 }
 
-func dashboardSecret() string {
-	var b [32]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
-func (s *dashboardSession) issue() string {
-	token := dashboardSecret()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.token = sha256.Sum256([]byte(token))
-	s.tokenUntil = time.Now().Add(2 * time.Minute)
-	return token
-}
-func (s *dashboardSession) redeem(token string) (string, bool) {
-	if len(token) != 64 || s.ctx.Err() != nil {
-		return "", false
-	}
-	digest := sha256.Sum256([]byte(token))
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !time.Now().Before(s.tokenUntil) || subtle.ConstantTimeCompare(s.token[:], digest[:]) != 1 {
-		return "", false
-	}
-	s.token = [32]byte{}
-	s.tokenUntil = time.Time{}
-	secret := dashboardSecret()
-	s.session = sha256.Sum256([]byte(secret))
-	s.sessionUntil = time.Now().Add(time.Hour)
-	return secret, true
-}
-func (s *dashboardSession) authorized(r *http.Request) bool {
-	cookie, err := r.Cookie(dashboardCookie)
-	if err != nil || len(cookie.Value) != 64 || s.ctx.Err() != nil {
-		return false
-	}
-	digest := sha256.Sum256([]byte(cookie.Value))
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return time.Now().Before(s.sessionUntil) && subtle.ConstantTimeCompare(s.session[:], digest[:]) == 1
-}
-
 var dashboardPage = template.Must(template.New("dashboard").Parse(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Percycraft admin</title>
-<main><h1>Percycraft administration</h1>{{if .Authorized}}
-<dl><dt>Paper</dt><dd>{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd>{{.Online}} / {{.Max}}</dd></dl><p><a href="/">Refresh status</a></p>
-{{else}}<form method="post" action="/session"><label for="token">One-time token from the SSH dashboard command</label><br><input id="token" name="token" type="password" required maxlength="64" autocomplete="off"><button>Sign in</button></form>{{end}}</main></html>`))
+<main><h1>Percycraft administration</h1>
+<dl><dt>Paper</dt><dd>{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd>{{.Online}} / {{.Max}}</dd></dl><p><a href="/">Refresh status</a></p></main></html>`))
 
 func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	s, ok := r.Context().Value(dashboardContextKey{}).(*dashboardSession)
-	if !ok || s.ctx.Err() != nil || r.Host != dashboardHost || r.URL.IsAbs() {
+	owner, ok := r.Context().Value(dashboardContextKey{}).(context.Context)
+	if !ok || owner.Err() != nil || r.Host != dashboardHost || r.URL.IsAbs() {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -184,50 +129,16 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unexpected query", http.StatusBadRequest)
 		return
 	}
-	if r.Method == http.MethodPost && r.URL.Path == "/session" {
-		r.Body = http.MaxBytesReader(w, r.Body, 256)
-		if err := r.ParseForm(); err != nil {
-			var limit *http.MaxBytesError
-			if errors.As(err, &limit) {
-				http.Error(w, "Request too large", http.StatusRequestEntityTooLarge)
-			} else {
-				http.Error(w, "Invalid form", http.StatusBadRequest)
-			}
-			return
-		}
-		if len(r.PostForm) != 1 || len(r.PostForm["token"]) != 1 {
-			http.Error(w, "Invalid form", http.StatusBadRequest)
-			return
-		}
-		secret, ok := s.redeem(r.PostForm.Get("token"))
-		if !ok {
-			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
-			return
-		}
-		http.SetCookie(w, &http.Cookie{Name: dashboardCookie, Value: secret, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 3600})
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
 	if r.Method != http.MethodGet || (r.URL.Path != "/" && r.URL.Path != "/api/status") {
 		http.NotFound(w, r)
 		return
 	}
+	snapshot, reachable := d.status.snapshot()
 	view := struct {
-		Authorized bool `json:"-"`
-		Reachable  bool `json:"reachable"`
-		Online     int  `json:"online"`
-		Max        int  `json:"max"`
-	}{Authorized: s.authorized(r)}
-	if r.URL.Path == "/api/status" && !view.Authorized {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if view.Authorized {
-		snapshot, reachable := d.status.snapshot()
-		view.Reachable = reachable
-		view.Online = snapshot.Players.Online
-		view.Max = snapshot.Players.Max
-	}
+		Reachable bool `json:"reachable"`
+		Online    int  `json:"online"`
+		Max       int  `json:"max"`
+	}{reachable, snapshot.Players.Online, snapshot.Players.Max}
 	if r.URL.Path == "/api/status" {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(view)

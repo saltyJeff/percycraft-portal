@@ -50,11 +50,11 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 	}()
 
 	role := Role(sshConn.User())
-	var dashboardLogin *dashboardSession
+	var dashboardOwner context.Context
 	if role == RoleAdmin && dash != nil {
-		ctx, cancel := context.WithCancel(context.Background())
+		var cancel context.CancelFunc
+		dashboardOwner, cancel = context.WithCancel(context.Background())
 		defer cancel()
-		dashboardLogin = &dashboardSession{ctx: ctx}
 	}
 
 	activeChannels := make(chan struct{}, 8)
@@ -87,8 +87,8 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					continue
 				}
 
-				if dashboardLogin != nil && payload.DestPort == 8080 && (payload.DestAddr == "localhost" || payload.DestAddr == "127.0.0.1") {
-					launch(func() { dash.forward(newChannel, dashboardLogin, func() { _ = nConn.Close() }) })
+				if dashboardOwner != nil && payload.DestPort == 8080 && (payload.DestAddr == "localhost" || payload.DestAddr == "127.0.0.1") {
+					launch(func() { dash.forward(newChannel, dashboardOwner, func() { _ = nConn.Close() }) })
 					continue
 				}
 				if backend != "" && payload.DestPort != MINECRAFT_PORT {
@@ -114,7 +114,7 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					return
 				}
 				if backend != "" {
-					handleExternalSession(ch, reqs, backend, role, runner, lifecycle, remembered, dashboardLogin)
+					handleExternalSession(ch, reqs, backend, role, runner, lifecycle, remembered)
 				} else {
 					handleSession(id, sshConn, ch, reqs, role, sshPort)
 				}

@@ -198,7 +198,7 @@ func runExternalBackend() error {
 	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }
 
-func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth, dashboardLogin *dashboardSession) {
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {
 	defer ch.Close()
 	for req := range requests {
 		switch req.Type {
@@ -258,15 +258,6 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 					if role == RoleAdmin && remembered != nil {
 						fmt.Fprintln(t, "Remembered login: auth-list [after-id], auth-revoke <id>, auth-revoke-all confirm.")
 					}
-					if dashboardLogin != nil {
-						fmt.Fprintln(t, "Dashboard: dashboard (issue a one-time token).")
-					}
-				case "dashboard":
-					if dashboardLogin == nil {
-						fmt.Fprintln(t, "Unknown command. Type 'help'.")
-						continue
-					}
-					fmt.Fprintf(t, "Open http://%s/ through this SSH connection. Token (2 minutes): %s\n", dashboardHost, dashboardLogin.issue())
 				case "auth-list", "auth-revoke", "auth-revoke-all":
 					if role != RoleAdmin || remembered == nil {
 						fmt.Fprintln(t, "Unknown command. Type 'help'.")
