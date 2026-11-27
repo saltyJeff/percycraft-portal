@@ -3,7 +3,7 @@ services:
   percycraft:
     build:
       context: .
-      dockerfile: Dockerfile.external
+      dockerfile: Dockerfile
     restart: unless-stopped
     ports:
       - "${PORTAL_BIND:-0.0.0.0}:${PORTAL_PORT:-25565}:25565"

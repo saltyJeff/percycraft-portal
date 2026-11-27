@@ -58,7 +58,7 @@ func TestPhase0SSHForwardToPaper(t *testing.T) {
 			defer conn.Close()
 			err = conn.SetDeadline(deadline)
 			if err == nil {
-				handleConnection(conn, config, "0")
+				handleSSHConnection(conn, config, "0", "127.0.0.1:25565", nil, nil, nil, nil)
 			}
 		}
 		done <- err

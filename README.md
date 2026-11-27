@@ -1,7 +1,7 @@
 # percycraft-portal
 Percycraft Portal is an all-in-one solution for Minecraft server hosting, providing secure access via SSH port forwarding.
 
-For the opt-in two-container setup, see the [Phase 1 external Paper deployment preview](PHASE1.md). The instructions below describe the legacy setup.
+For the opt-in two-container setup, see the [Phase 1 external Paper deployment preview](docs/PHASE1.md). The instructions below describe the legacy setup.
 
 ## Setup
 Prereq: you know how to port forward on your router to allow external connections to the portal host.

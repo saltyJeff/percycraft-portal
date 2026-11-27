@@ -322,7 +322,7 @@ Support status/ping without player password, with bounded backend queries and sa
 
 ## 8. Remembered Authorization
 
-The [Phase 5 runbook](PHASE5.md) describes the embedded bbolt database. Login uses a direct lookup by verified UUID. The database stores the last password-authentication instant and a player password-generation fingerprint. Admin output formats timestamps in UTC RFC 3339.
+The [Phase 5 runbook](docs/PHASE5.md) describes the embedded bbolt database. Login uses a direct lookup by verified UUID. The database stores the last password-authentication instant and a player password-generation fingerprint. Admin output formats timestamps in UTC RFC 3339.
 
 `AUTH_REFRESH_PERIOD` controls password reauthentication:
 
@@ -621,14 +621,14 @@ Automate protocol-level tests where practical. Validate native dialogs with an u
 | Phase | What works | Remaining checks | Runbook |
 | --- | --- | --- | --- |
 | 0 — Feasibility | Encrypted native dialog, Paper handoff, and legacy SSH forwarding demonstrated. Later phases also demonstrated compression and signed-in vanilla play. | End-to-end lifecycle rehearsal and real-world migration. | [Phase 0](test/phase0/README.md#acceptance-record) |
-| 1 — Deployment | Opt-in itzg/Paper Compose, shared namespace and bridge modes, disposable cold restore, and host identity persistence. | Real-world migration, host restart recovery, and release-host exposure audit. | [Phase 1](PHASE1.md#acceptance-record) |
-| 2 — Administration | Private runner console with live/history logs and reconnect. Optional Linux host lifecycle controller implemented and simulated. | Live Linux lifecycle rehearsal; finish TUI metrics and resource checks. | [Phase 2](PHASE2.md#acceptance-record) |
-| 3 — Shared port | SSH and Minecraft share the public port. Server-list MOTD and player counts work without publishing Paper. | Load/latency baselines and broader SSH compatibility. | [Phase 3](PHASE3.md#acceptance-record) |
-| 4 — Native login | Signed-in Prism Java 26.3 user verified password rejection, block interaction, inventory persistence, and own skin rendering. Compressed Paper verified in the fixture. | Broader gameplay and stress coverage; remote players do not get the joining client's skin from this fix. | [Phase 4](PHASE4.md#acceptance-record) |
+| 1 — Deployment | Opt-in itzg/Paper Compose, shared namespace and bridge modes, disposable cold restore, and host identity persistence. | Real-world migration, host restart recovery, and release-host exposure audit. | [Phase 1](docs/PHASE1.md#acceptance-record) |
+| 2 — Administration | Private runner console with live/history logs and reconnect. Optional Linux host lifecycle controller implemented and simulated. | Live Linux lifecycle rehearsal; finish TUI metrics and resource checks. | [Phase 2](docs/PHASE2.md#acceptance-record) |
+| 3 — Shared port | SSH and Minecraft share the public port. Server-list MOTD and player counts work without publishing Paper. | Load/latency baselines and broader SSH compatibility. | [Phase 3](docs/PHASE3.md#acceptance-record) |
+| 4 — Native login | Signed-in Prism Java 26.3 user verified password rejection, block interaction, inventory persistence, and own skin rendering. Compressed Paper verified in the fixture. | Broader gameplay and stress coverage; remote players do not get the joining client's skin from this fix. | [Phase 4](docs/PHASE4.md#acceptance-record) |
 
 ## Phase 5 — Remembered Authorization
 
-Opt-in remembered authorization is wired into native login and the admin SSH shell. See [Phase 5](PHASE5.md) for configuration and verification limits.
+Opt-in remembered authorization is wired into native login and the admin SSH shell. See [Phase 5](docs/PHASE5.md) for configuration and verification limits.
 
 ### Functional Acceptance
 
@@ -674,7 +674,7 @@ Remembered authorization is durable, bounded, revocable, and cannot be obtained 
 
 ## Phase 6 — Administrative HTTP Dashboard
 
-The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, without a second browser login. The dashboard shares console history, command submission, and remembered-account management with the SSH shell. Live console streaming and lifecycle controls now pass automated tests against test servers; a browser rehearsal with real Paper and the Linux host controller remains open.
+The opt-in [dashboard preview](docs/PHASE6.md) serves Paper status over admin-only SSH forwarding, without a second browser login. The dashboard shares console history, command submission, and remembered-account management with the SSH shell. Live console streaming and lifecycle controls now pass automated tests against test servers; a browser rehearsal with real Paper and the Linux host controller remains open.
 
 ### Functional Acceptance
 
