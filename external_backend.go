@@ -158,7 +158,15 @@ func runExternalBackend() error {
 		defer cancel()
 		go runner.run(ctx)
 	}
-	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner)
+	motd := os.Getenv("MOTD")
+	if motd == "" {
+		motd = "A Minecraft Server"
+	}
+	if len(motd) > 4096 {
+		return errors.New("MOTD exceeds 4096 bytes")
+	}
+	status := &externalStatus{backend: c.backend, motd: motd}
+	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status)
 }
 
 func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole) {

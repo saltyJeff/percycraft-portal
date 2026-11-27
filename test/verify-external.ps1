@@ -60,7 +60,7 @@ function Assert-Topology {
 
 $project = 'percycraft-phase1-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $temp = Join-Path ([IO.Path]::GetTempPath()) $project
-$keys = @('PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 'PHASE1_SSH_ADDRESS', 'PHASE1_SSH_KEY', 'PHASE2_ADMIN_PASSWORD')
+$keys = @('MOTD', 'PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 'PHASE1_SSH_ADDRESS', 'PHASE1_SSH_KEY', 'PHASE2_ADMIN_PASSWORD')
 $old = @{}
 foreach ($key in $keys) { $old[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $started = $false
@@ -71,6 +71,7 @@ try {
     $env:PORTAL_SECRETS_DIR = $temp
     $env:PORTAL_BIND = '127.0.0.1'
     $env:MINECRAFT_EULA = 'TRUE'
+    $env:MOTD = 'Percycraft disposable status fixture'
     $socket = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     try { $socket.Start(); $env:PORTAL_PORT = [string]$socket.LocalEndpoint.Port } finally { $socket.Stop() }
     $env:PHASE1_SSH_ADDRESS = "127.0.0.1:$env:PORTAL_PORT"

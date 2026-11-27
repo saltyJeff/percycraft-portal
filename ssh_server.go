@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"log/slog"
@@ -202,7 +203,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
-	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil)
+	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil, nil)
 }
 
 func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*ssh.ServerConfig, error) {
@@ -268,7 +269,7 @@ func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*s
 	return config, nil
 }
 
-func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole) error {
+func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole, status *externalStatus) error {
 	config, err := newSSHConfig(keyPath, playerHash, adminHash)
 	if err != nil {
 		return err
@@ -312,6 +313,22 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 		case connections <- struct{}{}:
 			go func() {
 				defer func() { <-connections }()
+				defer nConn.Close()
+				if status != nil {
+					r := bufio.NewReaderSize(nConn, 512)
+					isSSH, err := detectExternal(nConn, r)
+					if err != nil {
+						return
+					}
+					if !isSSH {
+						status.serve(nConn, r)
+						return
+					}
+					if nConn.SetReadDeadline(time.Time{}) != nil {
+						return
+					}
+					nConn = replayConn{Conn: nConn, reader: r}
+				}
 				handleSSHConnection(nConn, config, port, backend, runner)
 			}()
 		default:

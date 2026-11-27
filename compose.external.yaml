@@ -10,6 +10,7 @@ services:
     environment:
       LISTEN_ADDRESS: 0.0.0.0:25565
       MC_ADDRESS: 127.0.0.1:25566
+      MOTD: ${MOTD:-A Minecraft Server}
       SSH_HOST_KEY_PATH: /data/ssh_host_key
       PLAYER_PASSWORD_HASH_FILE: /run/secrets/player_hash
       ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
@@ -36,6 +37,7 @@ services:
       VERSION: '26.3'
       PAPER_BUILD: '263'
       ONLINE_MODE: 'FALSE'
+      MOTD: ${MOTD:-A Minecraft Server}
       SERVER_IP: 127.0.0.1
       SERVER_PORT: '25566'
       ENABLE_RCON: 'FALSE'

@@ -784,7 +784,7 @@ Implement the custom protocol detector and logical forwarding registry.
 
 - [ ] SSH connections reach the SSH handler.
 - [ ] Minecraft connections reach the Minecraft handler.
-- [ ] Minecraft server-list status queries work.
+- [x] External mode answers Minecraft server-list status and latency pings with Paper's MOTD and player counts, without player samples.
 - [ ] SSH and Minecraft operate simultaneously on one port.
 - [ ] SSH clients waiting for the server banner connect successfully.
 - [ ] Fragmented SSH identification strings are handled correctly.

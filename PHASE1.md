@@ -1,6 +1,6 @@
 # Phase 1: external Paper deployment preview
 
-`compose.external.yaml` runs a non-root, Java-free Percycraft SSH gateway and a pinned Paper 26.3 container. The default `Dockerfile` and `--server-path` mode remain available for rollback. The new mode only provides SSH gameplay and a basic `status`/`help`/`exit` TUI. Native Minecraft on the public listener, the admin dashboard, runner operations, and WebDAV are **not** available in this mode. Paper runs offline; keep it and all plugin services private and do not grant operators to player identities.
+`compose.external.yaml` runs a non-root, Java-free Percycraft SSH gateway and a pinned Paper 26.3 container. The default `Dockerfile` and `--server-path` mode remain available for rollback. The new mode only provides SSH gameplay and a basic `status`/`help`/`exit` TUI. The public listener answers vanilla server-list pings, but joining still requires an SSH gameplay tunnel. The admin dashboard and WebDAV are not available in this mode; the runner console is an [optional override](PHASE2.md). Paper runs offline; keep it and all plugin services private and do not grant operators to player identities.
 
 ## Start a fresh disposable deployment
 
@@ -9,6 +9,10 @@
 3. Verify the SSH host fingerprint from your trusted deployment before connecting. Use `ssh -p 25565 -N -L 127.0.0.1:25565:localhost:25565 player@HOST`, then point Minecraft at the client-side `127.0.0.1:25565`. If the client and preview run on the same host using the same port, use `-L 127.0.0.1:25567:localhost:25565` and connect Minecraft to `127.0.0.1:25567`. The remote logical destination is still `localhost:25565`; the gateway maps it to Paper at `127.0.0.1:25566`.
 
 Only the SSH port is published. RCON, query, JMX, and the runner socket are disabled. The portal has no Docker socket or Paper volume. `portal-data` holds the generated SSH key; `world-data` holds Paper data. Do not run `down -v` against a deployment you want to keep.
+
+## Minecraft server-list ping
+
+Set `MOTD` in your Compose environment or `.env` file. The public ping uses Paper’s advertised MOTD and online/max counts, without player names. Results are cached for two seconds. If Paper is unavailable, the gateway shows the configured MOTD and reports zero online. Point a vanilla server-list entry at the public listener to see this status; use the SSH tunnel to join.
 
 ## Optional private bridge
 

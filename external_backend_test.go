@@ -54,6 +54,11 @@ func TestExternalDeployment(t *testing.T) {
 	if address == "" {
 		t.Skip("requires the disposable Phase 1 Compose project")
 	}
+	status := &externalStatus{backend: address}
+	public, err := status.query()
+	if err != nil || !bytes.Contains(public.Description, []byte(os.Getenv("MOTD"))) || public.Players.Online != 0 || public.Players.Max <= 0 {
+		t.Fatalf("public status did not report fixture MOTD and player counts: %+v (%v)", public, err)
+	}
 	encoded, err := base64.StdEncoding.DecodeString(os.Getenv("PHASE1_SSH_KEY"))
 	if err != nil {
 		t.Fatal(err)
