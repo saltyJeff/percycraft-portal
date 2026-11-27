@@ -114,6 +114,8 @@ func TestDashboardSSHAuthorization(t *testing.T) {
 	call(admin, "GET", "/", "wrong.invalid", "", 403)
 	call(admin, "POST", "/session", dashboardHost, "http://"+dashboardHost, 404)
 	call(admin, "GET", "/", dashboardHost, "", 200)
+	call(admin, "GET", "/", dashboardLocalhost, "http://"+dashboardLocalhost, 200)
+	call(admin, "GET", "/", dashboardLocalhost, "http://"+dashboardHost, 403)
 	data := call(admin, "GET", "/api/status", dashboardHost, "", 200)
 	if !bytes.Contains(data, []byte(`"online":3`)) {
 		t.Fatalf("unexpected status: %s", data)

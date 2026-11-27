@@ -14,6 +14,7 @@ import (
 )
 
 const dashboardHost = "127.0.0.1:8080"
+const dashboardLocalhost = "localhost:8080"
 
 type dashboard struct {
 	connections chan net.Conn
@@ -116,12 +117,12 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
 	owner, ok := r.Context().Value(dashboardContextKey{}).(context.Context)
-	if !ok || owner.Err() != nil || r.Host != dashboardHost || r.URL.IsAbs() {
+	if !ok || owner.Err() != nil || (r.Host != dashboardHost && r.Host != dashboardLocalhost) || r.URL.IsAbs() {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	origin := r.Header.Values("Origin")
-	if len(origin) > 1 || (len(origin) == 1 && origin[0] != "http://"+dashboardHost) || (r.Method == http.MethodPost && len(origin) != 1) {
+	if len(origin) > 1 || (len(origin) == 1 && origin[0] != "http://"+r.Host) || (r.Method == http.MethodPost && len(origin) != 1) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
