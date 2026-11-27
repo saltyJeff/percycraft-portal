@@ -640,7 +640,8 @@ Opt-in remembered authorization is wired into native login and the admin SSH she
 ### Functional Acceptance
 
 - [x] The synthetic native exchange persists the verified UUID after a correct password, skips the dialog on a remembered connection to Paper, and leaves the original UTC timestamp unchanged.
-- [ ] Verify the remembered path and expiry end to end with a signed-in vanilla client.
+- [x] A signed-in Prism client confirmed that a remembered reconnect skips the password prompt.
+- [ ] Verify expiry and live admin revocation end to end.
 - [ ] Authorization survives Percycraft restart.
 - [ ] The same verified account can reconnect from a different IP.
 - [ ] A different account from the same IP requires authentication.
@@ -680,7 +681,7 @@ Remembered authorization is durable, bounded, revocable, and cannot be obtained 
 
 ## Phase 6 — Administrative HTTP Dashboard
 
-Implement the virtual HTTP listener, dashboard, session bootstrap, and browser hardening.
+The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, with a one-time token and a browser session bound to that SSH connection. Console streaming, mutations, and real-browser testing remain open.
 
 ### Functional Acceptance
 

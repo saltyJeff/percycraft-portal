@@ -1,0 +1,5 @@
+# Dashboard is reachable only through admin SSH forwarding.
+services:
+  percycraft:
+    environment:
+      ADMIN_DASHBOARD: 'true'

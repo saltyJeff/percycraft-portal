@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,10 +17,10 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
-	handleSSHConnection(nConn, config, sshPort, "", nil, nil, nil)
+	handleSSHConnection(nConn, config, sshPort, "", nil, nil, nil, nil)
 }
 
-func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {
+func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth, dash *dashboard) {
 	defer nConn.Close()
 	id := nConn.RemoteAddr().String()
 	RegisterConnection(id)
@@ -49,6 +50,12 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 	}()
 
 	role := Role(sshConn.User())
+	var dashboardLogin *dashboardSession
+	if role == RoleAdmin && dash != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		dashboardLogin = &dashboardSession{ctx: ctx}
+	}
 
 	activeChannels := make(chan struct{}, 8)
 	for newChannel := range chans {
@@ -80,6 +87,10 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					continue
 				}
 
+				if dashboardLogin != nil && payload.DestPort == 8080 && (payload.DestAddr == "localhost" || payload.DestAddr == "127.0.0.1") {
+					launch(func() { dash.forward(newChannel, dashboardLogin, func() { _ = nConn.Close() }) })
+					continue
+				}
 				if backend != "" && payload.DestPort != MINECRAFT_PORT {
 					newChannel.Reject(ssh.Prohibited, "only gameplay forwarding is available")
 					continue
@@ -103,7 +114,7 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					return
 				}
 				if backend != "" {
-					handleExternalSession(ch, reqs, backend, role, runner, lifecycle, remembered)
+					handleExternalSession(ch, reqs, backend, role, runner, lifecycle, remembered, dashboardLogin)
 				} else {
 					handleSession(id, sshConn, ch, reqs, role, sshPort)
 				}
@@ -330,10 +341,11 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 					nConn = replayConn{Conn: nConn, reader: r}
 				}
 				var remembered *rememberedAuth
+				var dash *dashboard
 				if status != nil {
-					remembered = status.remembered
+					remembered, dash = status.remembered, status.dashboard
 				}
-				handleSSHConnection(nConn, config, port, backend, runner, lifecycle, remembered)
+				handleSSHConnection(nConn, config, port, backend, runner, lifecycle, remembered, dash)
 			}()
 		default:
 			_ = nConn.Close()

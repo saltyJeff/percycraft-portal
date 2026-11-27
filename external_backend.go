@@ -166,6 +166,15 @@ func runExternalBackend() error {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
 	status := &externalStatus{backend: c.backend, motd: motd}
+	switch os.Getenv("ADMIN_DASHBOARD") {
+	case "", "false":
+	case "true":
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		status.dashboard = newDashboard(ctx, status)
+	default:
+		return errors.New("ADMIN_DASHBOARD must be true or false")
+	}
 	period, err := authPeriod(os.Getenv("AUTH_REFRESH_PERIOD"))
 	if err != nil {
 		return err
@@ -189,7 +198,7 @@ func runExternalBackend() error {
 	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }
 
-func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth, dashboardLogin *dashboardSession) {
 	defer ch.Close()
 	for req := range requests {
 		switch req.Type {
@@ -249,6 +258,15 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 					if role == RoleAdmin && remembered != nil {
 						fmt.Fprintln(t, "Remembered login: auth-list [after-id], auth-revoke <id>, auth-revoke-all confirm.")
 					}
+					if dashboardLogin != nil {
+						fmt.Fprintln(t, "Dashboard: dashboard (issue a one-time token).")
+					}
+				case "dashboard":
+					if dashboardLogin == nil {
+						fmt.Fprintln(t, "Unknown command. Type 'help'.")
+						continue
+					}
+					fmt.Fprintf(t, "Open http://%s/ through this SSH connection. Token (2 minutes): %s\n", dashboardHost, dashboardLogin.issue())
 				case "auth-list", "auth-revoke", "auth-revoke-all":
 					if role != RoleAdmin || remembered == nil {
 						fmt.Fprintln(t, "Unknown command. Type 'help'.")

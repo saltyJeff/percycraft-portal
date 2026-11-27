@@ -122,16 +122,24 @@ type externalStatus struct {
 	backend, motd string
 	mu            sync.Mutex
 	expires       time.Time
-	payload       []byte
+	current       publicStatus
+	reachable     bool
+	dashboard     *dashboard
 	native        func(net.Conn, *bufio.Reader, int32)
 	remembered    *rememberedAuth
 }
 
 func (s *externalStatus) response() []byte {
+	status, _ := s.snapshot()
+	payload, _ := json.Marshal(status)
+	return payload
+}
+
+func (s *externalStatus) snapshot() (publicStatus, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Now().Before(s.expires) {
-		return s.payload
+		return s.current, s.reachable
 	}
 	status, err := s.query()
 	if err != nil {
@@ -140,9 +148,9 @@ func (s *externalStatus) response() []byte {
 			Text string `json:"text"`
 		}{s.motd})
 	}
-	s.payload, _ = json.Marshal(status)
+	s.current, s.reachable = status, err == nil
 	s.expires = time.Now().Add(2 * time.Second)
-	return s.payload
+	return s.current, s.reachable
 }
 
 func (s *externalStatus) query() (status publicStatus, err error) {
