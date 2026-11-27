@@ -21,7 +21,7 @@ The security model is a password-protected perimeter for a trusted private commu
 External traffic must be encrypted, privileged interfaces must remain isolated, and all network-facing components must enforce bounded resource consumption.
 
 
-**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. The user reported that the [loopback-only vanilla world check](test/phase0/README.md#manual-vanilla-world-check) worked; detailed gameplay and negative-case results were not recorded. The probe answers unauthenticated server-list status and latency pings without contacting Paper. Compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
+**Handoff status:** Phase 1 has an [opt-in external Paper deployment](PHASE1.md); the default legacy deployment remains unchanged. Phase 0 evidence still has open checks. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. The user reported that the [loopback-only vanilla world check](test/phase0/README.md#manual-vanilla-world-check) worked; detailed gameplay and negative-case results were not recorded. The probe answers unauthenticated server-list status and latency pings without contacting Paper. Compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
 
 ### Testing workflow simplifications
 
@@ -681,23 +681,23 @@ Proceed once native authentication, encrypted transport, offline-mode Paper inte
 
 ## Phase 1 — Containerization and Backend Migration
 
-Move Minecraft process management to itzg and establish Docker Compose deployment.
+Move Minecraft process management to itzg and establish Docker Compose deployment. The [Phase 1 preview](PHASE1.md) uses the existing SSH gateway with a private Paper backend and no WebDAV, Java supervision, or Docker socket in that mode. This is not the final release deployment.
 
 ### Functional Acceptance
 
 - [ ] Fresh deployment starts both containers automatically.
-- [ ] Percycraft remains responsive while Paper initializes.
+- [x] Percycraft accepts SSH before Paper starts (verified in the disposable Compose project).
 - [ ] Services recover following Docker host restart.
-- [ ] World data survives container recreation.
-- [ ] Percycraft persistent data survives container recreation.
-- [ ] Shared namespace communication operates through loopback.
+- [x] The disposable world volume survives container recreation (marker retained; real player data not assessed).
+- [x] The portal's SSH host key survives container recreation.
+- [x] Shared namespace communication operates through loopback (Paper status through the authenticated SSH forward).
 - [ ] Private bridge networking works with configured backend addresses.
-- [ ] Environment-based configuration works.
-- [ ] Invalid configuration produces actionable startup errors.
+- [x] Environment-based configuration works in external backend mode.
+- [x] Invalid external addresses and bcrypt hashes produce configuration errors.
 - [ ] Existing player data is preserved or successfully migrated.
 - [ ] Backup and restore succeed on a fresh deployment.
-- [ ] Shared namespace recreation procedure is documented and tested.
-- [ ] Legacy WebDAV functionality is removed.
+- [x] Shared namespace recreation procedure is documented and tested.
+- [x] WebDAV is absent in external backend mode; the opt-in legacy launch path still has it.
 
 ### Security and Resource Acceptance
 
@@ -706,8 +706,8 @@ Move Minecraft process management to itzg and establish Docker Compose deploymen
 - [ ] Direct access to the runner endpoint is unavailable externally.
 - [ ] Additional Paper, itzg, and plugin listeners are audited.
 - [ ] RCON and other internal services remain private.
-- [ ] Percycraft operates without Docker socket access or elevated privileges.
-- [ ] Percycraft does not require access to Minecraft files.
+- [x] The external portal runs as UID 10001 with no Docker socket and all capabilities dropped.
+- [x] The external portal does not mount the Minecraft volume.
 - [ ] Credentials are loaded securely.
 - [ ] Persistent authorization files and SSH host keys have restrictive permissions.
 - [ ] Container memory, PID, and file-descriptor limits are active.

@@ -15,16 +15,26 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
+	handleSSHConnection(nConn, config, sshPort, "")
+}
+
+func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string) {
+	defer nConn.Close()
 	id := nConn.RemoteAddr().String()
 	RegisterConnection(id)
 	defer UnregisterConnection(id)
 
+	if backend != "" {
+		_ = nConn.SetDeadline(time.Now().Add(15 * time.Second))
+	}
 	sshConn, chans, reqs, err := ssh.NewServerConn(nConn, config)
 	if err != nil {
-		nConn.Close()
 		return
 	}
 	defer sshConn.Close()
+	if backend != "" {
+		_ = nConn.SetDeadline(time.Time{})
+	}
 
 	go func() {
 		for req := range reqs {
@@ -39,7 +49,23 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 
 	role := Role(sshConn.User())
 
+	activeChannels := make(chan struct{}, 8)
 	for newChannel := range chans {
+		launch := func(work func()) {
+			if backend == "" {
+				go work()
+				return
+			}
+			select {
+			case activeChannels <- struct{}{}:
+				go func() {
+					defer func() { <-activeChannels }()
+					work()
+				}()
+			default:
+				_ = newChannel.Reject(ssh.ResourceShortage, "too many channels")
+			}
+		}
 		if newChannel.ChannelType() == "direct-tcpip" {
 			if role == RoleAdmin || role == RolePlayer {
 				var payload struct {
@@ -53,8 +79,16 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 					continue
 				}
 
+				if backend != "" && payload.DestPort != MINECRAFT_PORT {
+					newChannel.Reject(ssh.Prohibited, "only gameplay forwarding is available")
+					continue
+				}
 				if validateForwardConnection(role, payload.DestAddr, payload.DestPort) {
-					go handleForward(id, newChannel, payload.DestAddr, payload.DestPort)
+					target := backend
+					if target == "" {
+						target = net.JoinHostPort(payload.DestAddr, strconv.Itoa(int(payload.DestPort)))
+					}
+					launch(func() { handleForward(id, newChannel, target, payload.DestPort) })
 				} else {
 					newChannel.Reject(ssh.Prohibited, fmt.Sprintf("forwarding to %s:%d is prohibited", payload.DestAddr, payload.DestPort))
 				}
@@ -62,22 +96,27 @@ func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) 
 				newChannel.Reject(ssh.Prohibited, "port forwarding not allowed")
 			}
 		} else if newChannel.ChannelType() == "session" {
-			ch, reqs, err := newChannel.Accept()
-			if err != nil {
-				continue
-			}
-			go handleSession(id, sshConn, ch, reqs, role, sshPort)
+			launch(func() {
+				ch, reqs, err := newChannel.Accept()
+				if err != nil {
+					return
+				}
+				if backend != "" {
+					handleExternalSession(ch, reqs, backend)
+				} else {
+					handleSession(id, sshConn, ch, reqs, role, sshPort)
+				}
+			})
 		} else {
 			newChannel.Reject(ssh.UnknownChannelType, "unknown channel type")
 		}
 	}
 }
 
-func handleForward(connID string, newChan ssh.NewChannel, destAddr string, destPort uint32) {
-	target := net.JoinHostPort(destAddr, strconv.Itoa(int(destPort)))
-	conn, err := net.Dial("tcp", target)
+func handleForward(connID string, newChan ssh.NewChannel, target string, destPort uint32) {
+	conn, err := net.DialTimeout("tcp", target, 3*time.Second)
 	if err != nil {
-		newChan.Reject(ssh.ConnectionFailed, err.Error())
+		newChan.Reject(ssh.ConnectionFailed, "backend unavailable")
 		return
 	}
 	defer conn.Close()
@@ -158,17 +197,15 @@ func validateForwardConnection(role Role, destAddr string, destPort uint32) bool
 }
 
 func StartSSHServer(cfg *Config, serverPath string) error {
-	logger := slog.With("module", "ssh-server")
-
 	port := strconv.Itoa(cfg.Port)
-	adminPasswordHash := cfg.AdminPassword
-	playerPasswordHash := cfg.PlayerPassword
-
 	privKeyPath := cfg.SSHHostPrivateKeyPath
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
+	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword)
+}
 
+func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*ssh.ServerConfig, error) {
 	config := &ssh.ServerConfig{
 		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
 			switch c.User() {
@@ -219,22 +256,46 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 
 	privateBytes, err := os.ReadFile(privKeyPath)
 	if err != nil {
-		return fmt.Errorf("failed to read private key: %w", err)
+		return nil, fmt.Errorf("failed to read private key: %w", err)
 	}
 
 	private, err := ssh.ParsePrivateKey(privateBytes)
 	if err != nil {
-		return fmt.Errorf("failed to parse private key: %w", err)
+		return nil, fmt.Errorf("failed to parse private key: %w", err)
 	}
 
 	config.AddHostKey(private)
+	return config, nil
+}
 
-	listener, err := net.Listen("tcp", ":"+port)
+func serveSSH(address, backend, keyPath, playerHash, adminHash string) error {
+	config, err := newSSHConfig(keyPath, playerHash, adminHash)
 	if err != nil {
-		return fmt.Errorf("failed to listen on port %s: %w", port, err)
+		return err
 	}
-	logger.Info("SSH server listening", "port", port)
-
+	if backend != "" {
+		config.MaxAuthTries = 3
+		verify := config.PasswordCallback
+		workers := make(chan struct{}, 4)
+		config.PasswordCallback = func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+			select {
+			case workers <- struct{}{}:
+				defer func() { <-workers }()
+				return verify(c, pass)
+			default:
+				return nil, fmt.Errorf("authentication busy")
+			}
+		}
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return fmt.Errorf("failed to listen on %s: %w", address, err)
+	}
+	defer listener.Close()
+	logger := slog.With("module", "ssh-server")
+	logger.Info("SSH server listening", "address", address)
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	connections := make(chan struct{}, 64)
 	for {
 		nConn, err := listener.Accept()
 		if err != nil {
@@ -243,6 +304,18 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 			continue
 		}
 
-		go handleConnection(nConn, config, port)
+		if backend == "" {
+			go handleConnection(nConn, config, port)
+			continue
+		}
+		select {
+		case connections <- struct{}{}:
+			go func() {
+				defer func() { <-connections }()
+				handleSSHConnection(nConn, config, port, backend)
+			}()
+		default:
+			_ = nConn.Close()
+		}
 	}
 }

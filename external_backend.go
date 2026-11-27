@@ -1,0 +1,192 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/term"
+)
+
+var bcryptHash = regexp.MustCompile(`^\$2[aby]\$[0-9]{2}\$[./a-zA-Z0-9]{53}$`)
+
+type externalConfig struct {
+	listen, backend, keyPath, playerHash, adminHash string
+}
+
+func externalAddress(name, value string) error {
+	host, port, err := net.SplitHostPort(value)
+	if err != nil || host == "" || strings.ContainsAny(host, " /\t\r\n") {
+		return fmt.Errorf("%s must be a host:port address", name)
+	}
+	if port == "" || strings.IndexFunc(port, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+		return fmt.Errorf("%s must contain a numeric port", name)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("%s port must be between 1 and 65535", name)
+	}
+	return nil
+}
+
+func externalPassword(name string) (string, error) {
+	value, file := os.Getenv(name), os.Getenv(name+"_FILE")
+	if file != "" {
+		if value != "" {
+			return "", fmt.Errorf("set only one of %s and %s_FILE", name, name)
+		}
+		f, err := os.Open(file)
+		if err != nil {
+			return "", fmt.Errorf("could not open %s_FILE: %w", name, err)
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			return "", fmt.Errorf("%s_FILE must be a regular file", name)
+		}
+		data, err := io.ReadAll(io.LimitReader(f, 256))
+		if err != nil || len(data) == 256 {
+			return "", fmt.Errorf("could not read a bounded hash from %s_FILE", name)
+		}
+		value = strings.TrimSpace(string(data))
+	}
+	if cost, err := bcrypt.Cost([]byte(value)); err != nil || cost > 14 || !bcryptHash.MatchString(value) {
+		return "", fmt.Errorf("%s or %s_FILE must contain a valid bcrypt hash with cost 4–14", name, name)
+	}
+	return value, nil
+}
+
+func loadExternalConfig() (externalConfig, error) {
+	setting := func(name, fallback string) string {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+		return fallback
+	}
+	c := externalConfig{
+		listen: setting("LISTEN_ADDRESS", "0.0.0.0:25565"), backend: setting("MC_ADDRESS", "127.0.0.1:25566"),
+		keyPath: setting("SSH_HOST_KEY_PATH", "/data/ssh_host_key"),
+	}
+	if err := externalAddress("LISTEN_ADDRESS", c.listen); err != nil {
+		return c, err
+	}
+	if err := externalAddress("MC_ADDRESS", c.backend); err != nil {
+		return c, err
+	}
+	if c.listen == c.backend {
+		return c, errors.New("LISTEN_ADDRESS and MC_ADDRESS must be different")
+	}
+	var err error
+	if c.playerHash, err = externalPassword("PLAYER_PASSWORD_HASH"); err != nil {
+		return c, err
+	}
+	if c.adminHash, err = externalPassword("ADMIN_PASSWORD_HASH"); err != nil {
+		return c, err
+	}
+	if c.playerHash == c.adminHash {
+		return c, errors.New("player and administrator hashes must be different")
+	}
+	return c, nil
+}
+
+func ensureExternalHostKey(path string) error {
+	info, err := os.Lstat(path)
+	if err == nil {
+		if !info.Mode().IsRegular() || info.Size() > 32<<10 || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
+			return errors.New("SSH_HOST_KEY_PATH must be a small regular file with no group or other permissions")
+		}
+		return nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	block, err := ssh.MarshalPrivateKey(private, "Percycraft")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".ssh-host-key-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err := pem.Encode(f, block); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Publish the complete key without replacing another instance's identity.
+	if err := os.Link(f.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return ensureExternalHostKey(path)
+}
+
+func runExternalBackend() error {
+	c, err := loadExternalConfig()
+	if err != nil {
+		return err
+	}
+	if err := ensureExternalHostKey(c.keyPath); err != nil {
+		return fmt.Errorf("initialize SSH_HOST_KEY_PATH: %w", err)
+	}
+	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash)
+}
+
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string) {
+	defer ch.Close()
+	for req := range requests {
+		switch req.Type {
+		case "pty-req", "window-change":
+			_ = req.Reply(true, nil)
+		case "shell":
+			_ = req.Reply(true, nil)
+			go ssh.DiscardRequests(requests)
+			t := term.NewTerminal(ch, "percycraft> ")
+			fmt.Fprintln(t, "Percycraft external Paper deployment. Type 'help' for commands.")
+			for {
+				line, err := t.ReadLine()
+				if err != nil {
+					return
+				}
+				switch strings.ToLower(strings.TrimSpace(line)) {
+				case "exit", "quit":
+					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{}))
+					return
+				case "status":
+					conn, err := net.DialTimeout("tcp", backend, 2*time.Second)
+					if err != nil {
+						fmt.Fprintln(t, "Paper TCP endpoint unavailable.")
+					} else {
+						_ = conn.Close()
+						fmt.Fprintln(t, "Paper TCP endpoint reachable.")
+					}
+				case "help":
+					fmt.Fprintln(t, "Commands: status, help, exit. Runner administration is not available in this phase.")
+				default:
+					fmt.Fprintln(t, "Unknown command. Type 'help'.")
+				}
+			}
+		default:
+			_ = req.Reply(false, nil)
+		}
+	}
+}

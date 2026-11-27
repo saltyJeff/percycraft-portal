@@ -10,8 +10,22 @@ import (
 
 func main() {
 	var serverPath string
+	var external bool
+	flag.BoolVar(&external, "external-backend", false, "run the SSH portal with a separately managed Paper server")
 	flag.StringVar(&serverPath, "server-path", "", "Path to server directory")
 	flag.Parse()
+
+	if external {
+		if serverPath != "" {
+			slog.Error("--server-path cannot be used with --external-backend")
+			os.Exit(1)
+		}
+		if err := runExternalBackend(); err != nil {
+			slog.Error("External backend portal failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if serverPath == "" {
 		slog.Error("--server-path is required")

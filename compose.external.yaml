@@ -1,0 +1,62 @@
+# Phase 1: SSH-only portal with an independently managed Paper backend.
+services:
+  percycraft:
+    build:
+      context: .
+      dockerfile: Dockerfile.external
+    restart: unless-stopped
+    ports:
+      - "${PORTAL_BIND:-0.0.0.0}:${PORTAL_PORT:-25565}:25565"
+    environment:
+      LISTEN_ADDRESS: 0.0.0.0:25565
+      MC_ADDRESS: 127.0.0.1:25566
+      SSH_HOST_KEY_PATH: /data/ssh_host_key
+      PLAYER_PASSWORD_HASH_FILE: /run/secrets/player_hash
+      ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
+    secrets:
+      - player_hash
+      - admin_hash
+    volumes:
+      - portal-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 64
+    ulimits:
+      nofile: {soft: 1024, hard: 1024}
+  minecraft:
+    image: itzg/minecraft-server:java25@sha256:11a4faa1439bc782c062e7bb882d2c8ce89ae7b5dbdd503bbfad82ac16d976c0
+    network_mode: service:percycraft
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      EULA: ${MINECRAFT_EULA:?Set MINECRAFT_EULA=TRUE only if you accept the Minecraft EULA}
+      TYPE: PAPER
+      VERSION: '26.3'
+      PAPER_BUILD: '263'
+      ONLINE_MODE: 'FALSE'
+      SERVER_IP: 127.0.0.1
+      SERVER_PORT: '25566'
+      ENABLE_RCON: 'FALSE'
+      ENABLE_QUERY: 'FALSE'
+      ENABLE_JMX: 'FALSE'
+      WEBSOCKET_CONSOLE: 'FALSE'
+      ENABLE_AUTOPAUSE: 'FALSE'
+      UID: ${MINECRAFT_UID:-1000}
+      GID: ${MINECRAFT_GID:-1000}
+      MEMORY: ${MINECRAFT_MEMORY:-1G}
+    volumes:
+      - world-data:/data
+    mem_limit: ${MINECRAFT_MEMORY_LIMIT:-2g}
+    pids_limit: 256
+    ulimits:
+      nofile: {soft: 4096, hard: 4096}
+secrets:
+  player_hash:
+    file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR to a directory containing player.hash and admin.hash}/player.hash
+  admin_hash:
+    file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR to a directory containing player.hash and admin.hash}/admin.hash
+volumes:
+  portal-data:
+  world-data:
