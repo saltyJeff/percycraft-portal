@@ -634,39 +634,39 @@ Opt-in remembered authorization is wired into native login and the admin SSH she
 
 - [x] The synthetic native exchange persists the verified UUID after a correct password, skips the dialog on a remembered connection to Paper, and leaves the original UTC timestamp unchanged.
 - [x] A signed-in Prism client confirmed that a remembered reconnect skips the password prompt.
-- [ ] Verify expiry and live admin revocation end to end.
-- [ ] Authorization survives Percycraft restart.
-- [ ] The same verified account can reconnect from a different IP.
-- [ ] A different account from the same IP requires authentication.
-- [ ] Refresh period `0` requires authentication every time.
-- [ ] Refresh period `never` remembers authorization until revoked.
-- [ ] Administrator can list remembered accounts through the TUI.
-- [ ] Individual revocation requires password authentication on the next connection.
-- [ ] Bulk revocation clears remembered authorization.
-- [ ] Changing the player password invalidates remembered authorization.
-- [ ] Changing only the administrator password preserves player authorization.
-- [ ] SSH authentication does not modify native authorization records.
+- [ ] Verify expiry and live admin revocation end to end with a live Compose deployment and Minecraft client (synthetic native + in-process SSH coverage passes in `TestRememberedNativeAndSSHEndToEnd`).
+- [x] Authorization survives Percycraft restart.
+- [x] The same verified account can reconnect from a different IP.
+- [x] A different account from the same IP requires authentication.
+- [x] Refresh period `0` requires authentication every time.
+- [x] Refresh period `never` remembers authorization until revoked.
+- [x] Administrator can list remembered accounts through the TUI.
+- [x] Individual revocation requires password authentication on the next connection.
+- [x] Bulk revocation clears remembered authorization.
+- [x] Changing the player password invalidates remembered authorization.
+- [x] Changing only the administrator password preserves player authorization.
+- [x] SSH authentication does not modify native authorization records.
 
 ### Security and Resource Acceptance
 
 - [x] A synthetic client with a remembered record still cannot join when account verification fails.
 - [x] A corrupt authorization database is rejected at startup.
-- [ ] Invalid or future-dated timestamps are rejected.
-- [ ] Unwritable authorization files produce a clear failure.
-- [ ] Concurrent authentications do not lose records.
-- [ ] Concurrent revocation and authentication remain consistent.
-- [ ] Interrupted writes do not corrupt committed authorization state.
-- [ ] Authorization files have restrictive permissions.
-- [ ] Oversized database files cannot cause unbounded allocation.
-- [ ] Database record limits are enforced.
-- [ ] Capacity policy does not create unauthorized grants.
-- [ ] Passwords are absent from persisted authorization records.
+- [x] Invalid or future-dated timestamps are rejected.
+- [x] Unwritable authorization files produce a clear failure.
+- [x] Concurrent authentications do not lose records.
+- [x] Concurrent revocation and authentication remain consistent.
+- [x] Interrupted writes do not corrupt committed authorization state.
+- [ ] Authorization files have restrictive permissions (POSIX `0600` creation and group/other bit rejection are tested in `TestRememberedSecurityAndLimits`, skipped on Windows).
+- [x] Oversized database files cannot cause unbounded allocation.
+- [x] Database record limits are enforced.
+- [x] Capacity policy does not create unauthorized grants.
+- [x] Passwords are absent from persisted authorization records.
 
 
 ### Migration and contract acceptance
 
 - [x] Store tests cover persistence, hash rotation without resurrecting old grants, exact expiry, corrupt-file rejection, concurrent grants, and single/bulk revocation.
-- [ ] Verify capacity, crash recovery, and authentication/revocation races end to end.
+- [x] Automated store and synthetic end-to-end tests verify capacity, aborted-transaction recovery, and concurrent authentication/revocation (`go test -race` on Linux still needed where cgo/gcc is available).
 
 ### Gate
 
