@@ -756,33 +756,33 @@ Run the complete regression suite using the production-like deployment.
 
 - [x] A loopback regression test verifies external-mode shutdown closes the listener and drains an active native handler blocked on socket I/O.
 - [ ] Verify SIGTERM and shutdown timing in a full Compose deployment.
-- [ ] Shutdown cancels pending protocol detection.
-- [ ] Shutdown cancels pending authentication.
-- [ ] Shutdown terminates forwarding sessions within the configured grace period.
-- [ ] Shutdown terminates administrative streams.
-- [ ] Shutdown closes the runner WebSocket.
-- [ ] Interrupted persistence operations preserve committed authorization state.
-- [ ] Repeated container restarts do not corrupt persistent data.
+- [x] Shutdown cancels pending protocol detection.
+- [x] Shutdown cancels pending authentication.
+- [x] Shutdown terminates forwarding sessions within the configured grace period.
+- [x] Shutdown terminates administrative streams.
+- [x] Shutdown closes the runner WebSocket.
+- [x] Interrupted persistence operations preserve committed authorization state.
+- [ ] Repeated container restarts do not corrupt persistent data (10 bbolt reopen cycles verified in `TestRememberedRepeatedReopen`; full Compose container restarts remain open).
 - [ ] Fresh-host backup restoration succeeds.
 
 ### Adversarial Security Acceptance
 
 - [ ] Sustain unauthenticated connection floods for 30 minutes.
-- [ ] Sustain mixed SSH and Minecraft connection floods.
+- [ ] Sustain mixed SSH and Minecraft connection floods (loopback burst overload and recovery across 2 cycles verified in `TestExternalOverloadAndRecovery`; sustained Compose flood remains open).
 - [ ] Exercise simultaneous resource exhaustion across subsystems.
-- [ ] Verify global resource budgets remain effective under mixed workloads.
-- [ ] Verify established gameplay sessions remain serviceable within the defined attack workload.
-- [ ] Verify established administrative sessions remain responsive within the defined attack workload.
+- [ ] Verify global resource budgets remain effective under mixed workloads (verified in loopback `TestExternalOverloadAndRecovery`; full Compose workload remains open).
+- [ ] Verify established gameplay sessions remain serviceable within the defined attack workload (verified in loopback `TestExternalOverloadAndRecovery`; full Compose workload remains open).
+- [ ] Verify established administrative sessions remain responsive within the defined attack workload (verified in loopback `TestExternalOverloadAndRecovery`; full Compose workload remains open).
 - [ ] Verify no unauthorized access occurs during overload.
 - [ ] Verify no Percycraft crash or OOM kill occurs.
 - [ ] Verify no persistent state corruption occurs.
 - [ ] Verify memory returns toward baseline after attacks cease.
 - [ ] Verify file descriptors return toward baseline.
-- [ ] Verify goroutines and resource permits return toward baseline.
+- [ ] Verify goroutines and resource permits return toward baseline (loopback detection/SSH permit recovery verified in `TestExternalOverloadAndRecovery`).
 - [ ] Repeat attack and recovery cycles without cumulative resource leaks.
-- [ ] Fuzz protocol detection.
-- [ ] Fuzz Minecraft packet parsing and dialog response handling.
-- [ ] Fuzz authorization database loading.
+- [x] Fuzz protocol detection.
+- [x] Fuzz Minecraft packet parsing and dialog response handling.
+- [ ] Fuzz authorization database loading (`decodeAuthTime` and `decodeAuthRecord` fuzzed in `FuzzRememberedDecode`; full bbolt file fuzzing remains open).
 - [ ] Run Go race detection against concurrent authentication, forwarding, persistence, and administration.
 - [ ] Scan Go dependencies and container images for relevant security vulnerabilities.
 

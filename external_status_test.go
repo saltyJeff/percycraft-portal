@@ -111,3 +111,34 @@ func TestExternalDetectorPreservesSSHBytes(t *testing.T) {
 		t.Fatalf("replay = %q, %v", got, err)
 	}
 }
+
+type stubReaderConn struct {
+	net.Conn
+	r *bytes.Reader
+}
+
+func (c *stubReaderConn) Read(p []byte) (int, error)      { return c.r.Read(p) }
+func (c *stubReaderConn) SetReadDeadline(time.Time) error { return nil }
+
+func FuzzExternalProtocolDetection(f *testing.F) {
+	for _, seed := range [][]byte{
+		[]byte("SSH-2.0-OpenSSH_9.0\r\n"),
+		[]byte("S"),
+		[]byte("SSH"),
+		{0, 0x89, 6, 1, 'x', 0x63, 0xdd, 1},
+		{0, 0x89, 6, 1, 'x', 0x63, 0xdd, 2},
+		{0xff, 0xff, 0xff, 0xff, 8},
+		{},
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r := bufio.NewReaderSize(&stubReaderConn{r: bytes.NewReader(data)}, 512)
+		_, _ = detectExternal(&stubReaderConn{r: bytes.NewReader(data)}, r)
+		frame, err := statusFrame(bufio.NewReader(bytes.NewReader(data)), 512)
+		if err == nil && len(frame) > 512 {
+			t.Fatalf("statusFrame exceeded bound: %d", len(frame))
+		}
+		_, _, _ = parseExternalHandshake(data)
+	})
+}

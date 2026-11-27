@@ -816,3 +816,41 @@ func TestRememberedNativeAndSSHEndToEnd(t *testing.T) {
 		t.Fatalf("at-capacity second login skipped dialog: dialog=%v backend=%v err=%v", sawDialog, backendCalled, err)
 	}
 }
+
+func TestRememberedRepeatedReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "authorization.db")
+	now := time.Now().UTC().Truncate(time.Second)
+	for i := 1; i <= 10; i++ {
+		a, err := openRemembered(path, []byte("hash"), time.Hour)
+		if err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		if err := a.grant([16]byte{byte(i)}, fmt.Sprintf("Reopen%d", i), now); err != nil {
+			t.Fatalf("grant %d: %v", i, err)
+		}
+		entries, err := a.list()
+		if err != nil || len(entries) != i {
+			t.Fatalf("cycle %d: got %d entries (%v)", i, len(entries), err)
+		}
+		if err := a.db.Close(); err != nil {
+			t.Fatalf("close %d: %v", i, err)
+		}
+	}
+}
+
+func FuzzRememberedDecode(f *testing.F) {
+	now := uint64(time.Now().Unix())
+	valid := append(binary.BigEndian.AppendUint64(binary.BigEndian.AppendUint64(nil, now), 1), "Steve"...)
+	f.Add(valid)
+	f.Add([]byte{})
+	f.Add([]byte{1, 2, 3})
+	f.Add(binary.BigEndian.AppendUint64(nil, now))
+	f.Add(binary.BigEndian.AppendUint64(nil, 253402300800))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = decodeAuthTime(data)
+		entry, ok := decodeAuthRecord(data)
+		if ok && (entry.ID == 0 || entry.At.IsZero() || (entry.Username != "" && !validName.MatchString(entry.Username))) {
+			t.Fatalf("decodeAuthRecord accepted invalid entry: %+v", entry)
+		}
+	})
+}
