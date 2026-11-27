@@ -729,37 +729,37 @@ The containerized deployment is isolated, persistent, recoverable, and appropria
 
 ## Phase 2 — Privileged Administration Service
 
-Implement the runner WebSocket client and adapt the existing SSH TUI.
+Implement the runner WebSocket client and adapt the existing SSH TUI. The [opt-in SSH console preview](PHASE2.md) uses one shared runner connection. The separate lifecycle controller is not implemented.
 
 ### Functional Acceptance
 
-- [ ] Administrator SSH authentication succeeds.
-- [ ] Existing administrative TUI opens correctly.
-- [ ] TUI displays backend availability.
+- [x] Administrator SSH authentication succeeds in the disposable deployment.
+- [ ] Existing administrative TUI opens correctly (preview uses the external-mode shell).
+- [x] The external SSH shell reports backend and runner connectivity separately.
 - [ ] TUI displays player counts.
-- [ ] Console commands execute through the runner.
-- [ ] Live console output appears in the TUI.
-- [ ] Buffered log history is available.
+- [x] Console commands execute through the runner.
+- [x] Live console output appears in the external SSH shell.
+- [x] Buffered log history is available.
 - [ ] Multiple administrators receive console output.
 - [ ] Concurrent administrator commands are transmitted correctly.
 - [ ] Start, persistent stop, and graceful restart save the world as applicable and achieve their observed target state.
-- [ ] Runner reconnection succeeds after backend restart.
+- [x] The runner reconnects after stopping and starting the disposable Paper container while the portal stays up.
 - [ ] Intentionally stopped backend is reported as unavailable.
 - [ ] Runner interruption does not silently replay commands.
 - [ ] Percycraft administration operates without its former RCON client.
 
 ### Security and Resource Acceptance
 
-- [ ] Player credentials cannot access administrative functionality.
-- [ ] Runner credentials are separate from user-facing passwords.
+- [x] Player credentials cannot access console commands or history.
+- [x] The runner uses a separate credential file.
 - [ ] Invalid runner credentials fail securely.
-- [ ] Raw runner access is unavailable through SSH forwarding.
+- [x] Raw runner access is unavailable through SSH forwarding for both roles.
 - [ ] Runner credentials are absent from logs and client output.
-- [ ] Console history remains within its byte budget.
+- [x] A test verifies the console history byte budget.
 - [ ] Oversized WebSocket messages are handled safely.
 - [ ] Administrative command queues remain bounded.
 - [ ] Slow console subscribers cannot block other sessions.
-- [ ] Excessive subscriptions are rejected.
+- [x] A test verifies the subscription cap and release of capacity.
 - [ ] Repeated runner disconnections do not cause reconnect storms.
 - [ ] Extended high-volume logging does not cause unbounded memory growth.
 

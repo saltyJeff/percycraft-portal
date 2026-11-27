@@ -15,10 +15,10 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
-	handleSSHConnection(nConn, config, sshPort, "")
+	handleSSHConnection(nConn, config, sshPort, "", nil)
 }
 
-func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string) {
+func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole) {
 	defer nConn.Close()
 	id := nConn.RemoteAddr().String()
 	RegisterConnection(id)
@@ -102,7 +102,7 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					return
 				}
 				if backend != "" {
-					handleExternalSession(ch, reqs, backend)
+					handleExternalSession(ch, reqs, backend, role, runner)
 				} else {
 					handleSession(id, sshConn, ch, reqs, role, sshPort)
 				}
@@ -202,7 +202,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
-	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword)
+	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil)
 }
 
 func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*ssh.ServerConfig, error) {
@@ -268,7 +268,7 @@ func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*s
 	return config, nil
 }
 
-func serveSSH(address, backend, keyPath, playerHash, adminHash string) error {
+func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole) error {
 	config, err := newSSHConfig(keyPath, playerHash, adminHash)
 	if err != nil {
 		return err
@@ -312,7 +312,7 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string) error {
 		case connections <- struct{}{}:
 			go func() {
 				defer func() { <-connections }()
-				handleSSHConnection(nConn, config, port, backend)
+				handleSSHConnection(nConn, config, port, backend, runner)
 			}()
 		default:
 			_ = nConn.Close()

@@ -1,0 +1,7 @@
+# Phase 2 admin console preview
+
+Add `-f compose.runner.yaml` after `-f compose.external.yaml` to enable the console on the shared-network deployment. Do not combine it with `compose.bridge.yaml`. Keep the runner bound to loopback and unpublished. Set up a `runner.password` file beside the two bcrypt hash files containing a separate random URL-safe token (32–128 characters). Give UID 10001 read access via file permissions and keep the containing host directory private. Do not reuse the player or admin password.
+
+Connect as `admin` using SSH. `status` reports backend TCP reachability and runner connectivity separately. `logs` shows up to 20 recent entries, `watch` streams new output, `unwatch` stops it, and `console <command>` submits one command. A successful send does not confirm execution; check output. Disconnected or ambiguous commands are not retried. Slow watches are dropped rather than blocking other sessions; use `logs` for retained output. Reconnection starts a new history window and may leave gaps. Player sessions have no runner commands, and neither role can forward to the runner port.
+
+Run `./test/verify-external.ps1 -AcceptMinecraftEula -Runner` with the prerequisites in [PHASE1.md](PHASE1.md). This console preview does not implement the separate start/stop/restart controller, player counts, or the HTTP dashboard. Console `stop` is not a persistent lifecycle operation.

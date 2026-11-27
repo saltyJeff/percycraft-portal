@@ -1,5 +1,6 @@
-param([switch]$AcceptMinecraftEula, [switch]$Bridge, [switch]$Restore)
+param([switch]$AcceptMinecraftEula, [switch]$Bridge, [switch]$Restore, [switch]$Runner)
 $ErrorActionPreference = 'Stop'
+if ($Bridge -and $Runner) { throw 'Runner verification requires the shared namespace' }
 if (!$AcceptMinecraftEula) { throw 'Pass -AcceptMinecraftEula only if you accept https://aka.ms/MinecraftEULA' }
 
 function Checked([string]$Program, [string[]]$Arguments) {
@@ -59,7 +60,7 @@ function Assert-Topology {
 
 $project = 'percycraft-phase1-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $temp = Join-Path ([IO.Path]::GetTempPath()) $project
-$keys = @('PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 'PHASE1_SSH_ADDRESS', 'PHASE1_SSH_KEY')
+$keys = @('PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 'PHASE1_SSH_ADDRESS', 'PHASE1_SSH_KEY', 'PHASE2_ADMIN_PASSWORD')
 $old = @{}
 foreach ($key in $keys) { $old[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $started = $false
@@ -73,11 +74,18 @@ try {
     $socket = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     try { $socket.Start(); $env:PORTAL_PORT = [string]$socket.LocalEndpoint.Port } finally { $socket.Stop() }
     $env:PHASE1_SSH_ADDRESS = "127.0.0.1:$env:PORTAL_PORT"
+    $env:PHASE2_ADMIN_PASSWORD = if ($Runner) { [Guid]::NewGuid().ToString('N') } else { '' }
     @'
+import os
 import bcrypt, pathlib, secrets, sys
 p = pathlib.Path(sys.argv[1])
 p.chmod(0o700)
-for name, password in [("player.hash", b"test"), ("admin.hash", secrets.token_bytes(24))]:
+admin = os.getenv('PHASE2_ADMIN_PASSWORD')
+if admin:
+    runner = p / 'runner.password'
+    runner.write_text(secrets.token_urlsafe(32), encoding='ascii')
+    runner.chmod(0o644)
+for name, password in [("player.hash", b"test"), ("admin.hash", admin.encode() if admin else secrets.token_bytes(24))]:
     file = p / name
     file.write_bytes(bcrypt.hashpw(password, bcrypt.gensalt(4)))
     file.chmod(0o644)
@@ -85,6 +93,7 @@ for name, password in [("player.hash", b"test"), ("admin.hash", secrets.token_by
     if ($LASTEXITCODE -ne 0) { throw 'Could not generate fixture password hashes' }
     $compose = @('compose', '-p', $project, '-f', 'compose.external.yaml')
     if ($Bridge) { $compose += @('-f', 'compose.bridge.yaml') }
+    if ($Runner) { $compose += @('-f', 'compose.runner.yaml') }
     $started = $true
     Checked docker ($compose + @('up', '-d', '--build', 'percycraft'))
     $env:PHASE1_SSH_KEY = Get-PortalKey
@@ -114,6 +123,13 @@ for name, password in [("player.hash", b"test"), ("admin.hash", secrets.token_by
     Assert-Topology
     Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
     Checked docker ($compose + @('exec', '-T', 'minecraft', 'test', '-f', '/data/world/.phase1-volume-marker'))
+    if ($Runner) {
+        Checked go @('test', '-count=1', '-v', '-run', '^TestExternalAdminConsole$', '.')
+        Checked docker ($compose + @('stop', 'minecraft'))
+        Checked docker ($compose + @('start', 'minecraft'))
+        Wait-Paper
+        Checked go @('test', '-count=1', '-v', '-run', '^TestExternalAdminConsole$', '.')
+    }
     if ($Restore) {
         $inspect = Checked docker ($compose + @('ps', '-q', 'minecraft'))
         $image = Checked docker @('inspect', '--format', '{{.Image}}', $inspect)

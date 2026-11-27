@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -148,10 +149,19 @@ func runExternalBackend() error {
 	if err := ensureExternalHostKey(c.keyPath); err != nil {
 		return fmt.Errorf("initialize SSH_HOST_KEY_PATH: %w", err)
 	}
-	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash)
+	runner, err := loadRunnerConsole()
+	if err != nil {
+		return err
+	}
+	if runner != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go runner.run(ctx)
+	}
+	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner)
 }
 
-func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string) {
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole) {
 	defer ch.Close()
 	for req := range requests {
 		switch req.Type {
@@ -161,13 +171,22 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 			_ = req.Reply(true, nil)
 			go ssh.DiscardRequests(requests)
 			t := term.NewTerminal(ch, "percycraft> ")
+			var watch chan string
+			var watchDone chan struct{}
+			defer func() {
+				if watch != nil {
+					runner.unsubscribe(watch)
+				}
+			}()
 			fmt.Fprintln(t, "Percycraft external Paper deployment. Type 'help' for commands.")
 			for {
 				line, err := t.ReadLine()
 				if err != nil {
 					return
 				}
-				switch strings.ToLower(strings.TrimSpace(line)) {
+				verb, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
+				privileged := role == RoleAdmin && runner != nil
+				switch strings.ToLower(verb) {
 				case "exit", "quit":
 					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{}))
 					return
@@ -179,8 +198,68 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 						_ = conn.Close()
 						fmt.Fprintln(t, "Paper TCP endpoint reachable.")
 					}
+					if privileged {
+						_, online := runner.history(0)
+						fmt.Fprintf(t, "Runner connected: %t\n", online)
+					}
 				case "help":
-					fmt.Fprintln(t, "Commands: status, help, exit. Runner administration is not available in this phase.")
+					fmt.Fprintln(t, "Commands: status, help, exit.")
+					if privileged {
+						fmt.Fprintln(t, "Admin: logs, watch, unwatch, console <command>.")
+					}
+				case "watch", "unwatch":
+					if !privileged {
+						fmt.Fprintln(t, "Unknown command. Type 'help'.")
+						continue
+					}
+					if strings.EqualFold(verb, "unwatch") {
+						if watch != nil {
+							runner.unsubscribe(watch)
+							watch = nil
+						}
+						continue
+					}
+					if watchDone != nil {
+						select {
+						case <-watchDone:
+						default:
+							fmt.Fprintln(t, "A console watch is already active or closing.")
+							continue
+						}
+					}
+					sub, ok := runner.subscribe()
+					if !ok {
+						fmt.Fprintln(t, "Console watch limit reached.")
+						continue
+					}
+					watch, watchDone = sub, make(chan struct{})
+					fmt.Fprintln(t, "Watching live console output. Type unwatch to stop.")
+					go func(done chan struct{}) {
+						defer close(done)
+						defer runner.unsubscribe(sub)
+						for text := range sub {
+							if _, err := fmt.Fprintln(t, text); err != nil {
+								return
+							}
+						}
+						fmt.Fprintln(t, "Console watch ended; use logs for recent history.")
+					}(watchDone)
+				case "logs", "console":
+					if !privileged {
+						fmt.Fprintln(t, "Unknown command. Type 'help'.")
+						continue
+					}
+					if strings.EqualFold(verb, "logs") {
+						lines, online := runner.history(20)
+						fmt.Fprintf(t, "Recent console output (up to 20 entries; runner connected: %t):\n", online)
+						for _, text := range lines {
+							fmt.Fprintln(t, text)
+						}
+					} else if err := runner.send(arg); err != nil {
+						fmt.Fprintln(t, err)
+					} else {
+						fmt.Fprintln(t, "Sent to runner; execution not confirmed. Use logs to check output.")
+					}
 				default:
 					fmt.Fprintln(t, "Unknown command. Type 'help'.")
 				}
