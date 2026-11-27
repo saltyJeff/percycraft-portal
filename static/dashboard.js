@@ -27,7 +27,7 @@ if (consoleLines) {
                 return;
             }
             commandInput.value = "";
-            commandResult.textContent = "Sent to the runner. Check the output for the result.";
+            commandResult.textContent = "";
         } catch {
             commandResult.textContent = "Delivery uncertain. Check the output before retrying.";
         } finally {
