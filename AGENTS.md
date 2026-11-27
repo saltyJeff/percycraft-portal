@@ -9,6 +9,7 @@ I may ask you to do work, or merely discuss ideas and suggestions (in which case
 - Commit each requested subtask or phase as a distinct milestone. Use a concise, professional commit message that describes the change. Do not include unrelated changes in a commit.
 - Before committing, review the diff and run relevant tests. Report any tests that could not be run and why.
 - Never commit logs, generated artifacts, secrets, or unrelated user changes.
+- Write test fixtures, fixture generators, and test harness scripts in Python, not PowerShell. They must run on Linux without PowerShell; use portable paths and Python's `subprocess` instead of shell-specific commands.
 
 ## Folder structure
 
