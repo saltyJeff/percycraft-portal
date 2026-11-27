@@ -21,7 +21,7 @@ The security model is a password-protected perimeter for a trusted private commu
 External traffic must be encrypted, privileged interfaces must remain isolated, and all network-facing components must enforce bounded resource consumption.
 
 
-**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and Paper interoperability were demonstrated with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. Next: run the updated same-backend SSH integration after Minecraft EULA acceptance and use a signed-in vanilla 26.3 client to verify live login and the dialog. Vanilla gameplay, compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
+**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. Next: use a signed-in vanilla 26.3 client to verify live login and the dialog. Vanilla gameplay, compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
 
 ### Testing workflow simplifications
 
@@ -652,7 +652,7 @@ Evaluate go-mc26 and compatible Go protocol libraries.
 - [x] Establish an offline-mode Paper backend session.
 - [x] Complete login and join the world through the prototype with a synthetic frontend.
 - [ ] Demonstrate movement, chunk loading, and basic interactions.
-- [ ] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend (fixture test added; needs an EULA-authorized run).
+- [x] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend (synthetic client reached play and received a chunk).
 - [x] Identify required packet transformations and protocol state synchronization for the uncompressed 26.3 prototype; compression and reconfiguration still need verification.
 - [ ] Determine existing player data migration requirements.
 
@@ -660,7 +660,7 @@ Evaluate go-mc26 and compatible Go protocol libraries.
 
 - [x] Verify password submission is encrypted in transit (synthetic exchange).
 - [x] Verify external native gameplay traffic remains encrypted (synthetic join and chunk stream).
-- [ ] Verify SSH gameplay traffic is encrypted to the pinned fixture.
+- [x] Verify the client-facing hop to the pinned fixture uses encrypted SSH (the Paper hop is plaintext on loopback).
 - [x] Verify the prototype rejects wrong-password and wrong-action responses.
 - [ ] Verify remembered authorization can rely on a verified account UUID.
 - [x] Verify failed account verification, wrong password and wrong dialog action cannot open the prototype's upstream gameplay session.
