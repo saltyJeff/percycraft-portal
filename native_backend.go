@@ -60,7 +60,7 @@ func configureNative(status *externalStatus, hash []byte) error {
 		return true
 	}
 	status.native = func(c net.Conn, r *bufio.Reader, protocol int32) {
-		_ = nativeLogin(c, r, protocol, key, hash, verifyAccount, join, slots, allow)
+		_ = nativeLogin(c, r, protocol, key, hash, verifyAccount, join, slots, allow, status.remembered)
 	}
 	return nil
 }

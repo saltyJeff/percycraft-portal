@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,8 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 		{"wrong-action", true, password, true, "password rejected", false},
 		{"cancelled", true, "", false, "", false},
 		{"unverified", false, password, false, "", false},
+		{"remembered", true, "", false, "", false},
+		{"remembered-paper", true, "", false, "", true},
 		{"fixture-paper", true, password, false, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,6 +67,18 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 					return nil
 				}
 			}
+			remembered, err := openRemembered(filepath.Join(t.TempDir(), "authorization.db"), hash, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer remembered.db.Close()
+			timestamp := time.Now().Add(-time.Minute).UTC()
+			skipDialog := strings.HasPrefix(tc.name, "remembered")
+			if skipDialog || !tc.accountOK {
+				if err := remembered.grant([16]byte{1}, timestamp); err != nil {
+					t.Fatal(err)
+				}
+			}
 			c, s := net.Pipe()
 			defer c.Close()
 			_ = c.SetDeadline(time.Now().Add(12 * time.Second))
@@ -77,7 +92,7 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 						return verifiedProfile{}, loginFailure
 					}
 					return verifiedProfile{id: [16]byte{1}, skin: nativeSkin{"fixture-texture", "fixture-signature"}}, nil
-				}, next, make(chan struct{}, 1), func() bool { return true })
+				}, next, make(chan struct{}, 1), func() bool { return true }, remembered)
 			}()
 			write := func(err error) {
 				t.Helper()
@@ -135,6 +150,23 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 			}
 			write(send(out, packetid.ServerboundLoginLoginAcknowledged))
 			id, p, err = readPacket(in, 2048)
+			if skipDialog {
+				if tc.paper {
+					if err != nil || id != int(packetid.ClientboundConfigurationClearDialog) {
+						t.Fatalf("expected remembered Paper handoff: %d, %v", id, err)
+					}
+					waitForPaperPlay(t, in, out, true)
+					c.Close()
+					<-done
+				} else if !errors.Is(err, io.EOF) || <-done != nil || !backendCalled {
+					t.Fatal("remembered account did not skip dialog")
+				}
+				entries, _, err := remembered.list("")
+				if err != nil || len(entries) != 1 || !entries[0].At.Equal(timestamp) {
+					t.Fatal("remembered login changed timestamp")
+				}
+				return
+			}
 			if err != nil || id != int(packetid.ClientboundConfigurationShowDialog) {
 				t.Fatalf("expected encrypted dialog: %v", err)
 			}
@@ -171,8 +203,8 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 				return
 			}
 			if tc.name == "valid" {
-				if !errors.Is(err, io.EOF) || <-done != nil || !backendCalled {
-					t.Fatal("valid password did not reach handoff")
+				if !errors.Is(err, io.EOF) || <-done != nil || !backendCalled || !remembered.allows([16]byte{1}, time.Now()) {
+					t.Fatal("valid password did not reach handoff and persist authorization")
 				}
 				return
 			}

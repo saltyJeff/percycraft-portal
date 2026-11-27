@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"math/big"
 	"net"
@@ -135,7 +136,7 @@ func offlineUUID(name string) [16]byte {
 	return id
 }
 
-func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff, loginSlot chan struct{}, allowPassword func() bool) error {
+func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff, loginSlot chan struct{}, allowPassword func() bool, remembered *rememberedAuth) error {
 	if protocol != version.ProtocolVersion {
 		reason := fmt.Sprintf(`{"text":"Unsupported Minecraft protocol: client %d, server %d."}`, protocol, version.ProtocolVersion)
 		return send(c, packetid.ClientboundLoginLoginDisconnect, pk.String(reason))
@@ -225,6 +226,10 @@ func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKe
 	if err != nil || id != int(packetid.ServerboundLoginLoginAcknowledged) || payload.Len() != 0 {
 		return badPacket
 	}
+	if next != nil && remembered.allows(account.id, time.Now()) {
+		release()
+		return next(c, in, out, string(name), frontendID, nil, account.skin)
+	}
 	_ = c.SetDeadline(time.Now().Add(60 * time.Second))
 	action := "percycraft:login/" + hex.EncodeToString(actionNonce[:])
 	data, err := dialog(action)
@@ -258,6 +263,11 @@ func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKe
 			accepted := err == nil && allowPassword() && bcrypt.CompareHashAndPassword(hash, submitted) == nil
 			clear(submitted)
 			if accepted && next != nil {
+				// A persistence failure grants no remembered access. The verified
+				// password still authorizes this connection.
+				if err := remembered.grant(account.id, time.Now()); err != nil {
+					slog.Warn("Could not remember native authorization", "error", err)
+				}
 				release()
 				return next(c, in, out, string(name), frontendID, settings, account.skin)
 			}

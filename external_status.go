@@ -124,6 +124,7 @@ type externalStatus struct {
 	expires       time.Time
 	payload       []byte
 	native        func(net.Conn, *bufio.Reader, int32)
+	remembered    *rememberedAuth
 }
 
 func (s *externalStatus) response() []byte {

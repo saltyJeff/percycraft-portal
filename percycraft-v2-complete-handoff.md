@@ -322,19 +322,7 @@ Support status/ping without player password, with bounded backend queries and sa
 
 ## 8. Remembered Authorization
 
-Maintain a versioned persistent JSON file containing a password-generation identifier and a map of verified Minecraft account UUIDs to their last successful password authentication timestamps.
-
-```json
-{
-  "version": 1,
-  "password_generation": "hash-fingerprint",
-  "accounts": {
-    "069a79f4-44e9-4726-a5be-fca90e38aaf5": "2026-11-26T18:00:00Z"
-  }
-}
-```
-
-Use UTC RFC 3339 timestamps.
+The [Phase 5 runbook](PHASE5.md) describes the embedded bbolt database. Login uses a direct lookup by verified UUID. The database stores the last password-authentication instant and a player password-generation fingerprint. Admin output formats timestamps in UTC RFC 3339.
 
 `AUTH_REFRESH_PERIOD` controls password reauthentication:
 
@@ -357,7 +345,7 @@ Revocation takes effect on the next connection; active gameplay is not kicked by
 
 ### Durability and concurrency
 
-Specify a versioned persistence schema with password-generation identifier (e.g. fingerprint of configured bcrypt hash, not plaintext), verified UUID and timestamp. Hash changes may conservatively invalidate records even if password text is unchanged; document that behavior. Define startup validation, capacity eviction or rejection, and serialized password rotation/revocation versus successful authentication. Use bounded decode, atomic same-directory replacement and appropriate fsync. Fail closed on persistence failure according to a documented policy. Revocation affects future connections only. Define `30d` parser rather than relying on Go time.ParseDuration, which does not support days.
+Use versioned bbolt buckets and durable transactions for grants, revocation, and password-generation changes. Reject new records at capacity. Persistence failure must not grant remembered access. Revocation affects future connections only.
 
 ## 9. Privileged Administration Service
 
@@ -647,14 +635,12 @@ Automate protocol-level tests where practical. Validate native dialogs with an u
 
 ## Phase 5 — Remembered Authorization
 
-The bounded authorization store is implemented and unit-tested, but not yet connected to native login or administrative commands. Native clients still enter the password on every connection.
+Opt-in remembered authorization is wired into native login and the admin SSH shell. See [Phase 5](PHASE5.md) for configuration and verification limits.
 
 ### Functional Acceptance
 
-- [ ] Successful native password authentication persists a verified UUID and UTC timestamp.
-- [ ] Reconnecting before expiration skips the password dialog.
-- [ ] Reconnecting after expiration requires the password.
-- [ ] Ordinary reconnects do not refresh the authentication timestamp.
+- [x] The synthetic native exchange persists the verified UUID after a correct password, skips the dialog on a remembered connection to Paper, and leaves the original UTC timestamp unchanged.
+- [ ] Verify the remembered path and expiry end to end with a signed-in vanilla client.
 - [ ] Authorization survives Percycraft restart.
 - [ ] The same verified account can reconnect from a different IP.
 - [ ] A different account from the same IP requires authentication.
@@ -669,8 +655,8 @@ The bounded authorization store is implemented and unit-tested, but not yet conn
 
 ### Security and Resource Acceptance
 
-- [ ] Unverified usernames or UUIDs cannot bypass remembered authentication.
-- [ ] Corrupt authorization files fail closed.
+- [x] A synthetic client with a remembered record still cannot join when account verification fails.
+- [x] A corrupt authorization database is rejected at startup.
 - [ ] Invalid or future-dated timestamps are rejected.
 - [ ] Unwritable authorization files produce a clear failure.
 - [ ] Concurrent authentications do not lose records.
@@ -678,7 +664,6 @@ The bounded authorization store is implemented and unit-tested, but not yet conn
 - [ ] Interrupted writes do not corrupt committed authorization state.
 - [ ] Authorization files have restrictive permissions.
 - [ ] Oversized database files cannot cause unbounded allocation.
-- [ ] Malformed or deeply nested JSON is safely handled.
 - [ ] Database record limits are enforced.
 - [ ] Capacity policy does not create unauthorized grants.
 - [ ] Passwords are absent from persisted authorization records.

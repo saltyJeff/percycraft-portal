@@ -84,7 +84,8 @@ class NativeComposeTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.temp = Path(temp.name)
         cls.env = dict(os.environ, PORTAL_BIND="127.0.0.1", PORTAL_PORT="0",
-                       PORTAL_SECRETS_DIR=temp.name, MINECRAFT_EULA="TRUE", MOTD=MOTD)
+                       PORTAL_SECRETS_DIR=temp.name, MINECRAFT_EULA="TRUE", MOTD=MOTD,
+                       AUTH_REFRESH_PERIOD="30d")
         hasher = cls.temp / "hash.go"
         hasher.write_text(HASHER, encoding="utf-8")
         for name in ("player.hash", "admin.hash"):
@@ -121,6 +122,7 @@ class NativeComposeTests(unittest.TestCase):
         self.assertEqual(message["text"], "Unsupported Minecraft protocol: client 778, server 777.")
 
     def test_encrypted_dialog_and_compressed_paper_handoff(self):
+        self.run_cmd(*self.compose, "exec", "-T", "percycraft", "test", "-s", "/data/authorization.db")
         threshold = self.run_cmd(*self.compose, "exec", "-T", "minecraft", "grep", "^network-compression-threshold=",
                                  "/data/server.properties", capture=True)
         self.assertEqual(threshold.strip(), "network-compression-threshold=256")

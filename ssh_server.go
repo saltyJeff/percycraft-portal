@@ -16,10 +16,10 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
-	handleSSHConnection(nConn, config, sshPort, "", nil, nil)
+	handleSSHConnection(nConn, config, sshPort, "", nil, nil, nil)
 }
 
-func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole, lifecycle *lifecycleClient) {
+func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {
 	defer nConn.Close()
 	id := nConn.RemoteAddr().String()
 	RegisterConnection(id)
@@ -103,7 +103,7 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					return
 				}
 				if backend != "" {
-					handleExternalSession(ch, reqs, backend, role, runner, lifecycle)
+					handleExternalSession(ch, reqs, backend, role, runner, lifecycle, remembered)
 				} else {
 					handleSession(id, sshConn, ch, reqs, role, sshPort)
 				}
@@ -329,7 +329,11 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 					}
 					nConn = replayConn{Conn: nConn, reader: r}
 				}
-				handleSSHConnection(nConn, config, port, backend, runner, lifecycle)
+				var remembered *rememberedAuth
+				if status != nil {
+					remembered = status.remembered
+				}
+				handleSSHConnection(nConn, config, port, backend, runner, lifecycle, remembered)
 			}()
 		default:
 			_ = nConn.Close()

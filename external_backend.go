@@ -166,6 +166,19 @@ func runExternalBackend() error {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
 	status := &externalStatus{backend: c.backend, motd: motd}
+	period, err := authPeriod(os.Getenv("AUTH_REFRESH_PERIOD"))
+	if err != nil {
+		return err
+	}
+	authPath := filepath.Join(filepath.Dir(c.keyPath), "authorization.db")
+	_, authStat := os.Lstat(authPath)
+	if period != 0 || !errors.Is(authStat, os.ErrNotExist) {
+		status.remembered, err = openRemembered(authPath, []byte(c.playerHash), period)
+		if err != nil {
+			return fmt.Errorf("open remembered authorization: %w", err)
+		}
+		defer status.remembered.db.Close()
+	}
 	if err := configureNative(status, []byte(c.playerHash)); err != nil {
 		return err
 	}
@@ -176,7 +189,7 @@ func runExternalBackend() error {
 	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }
 
-func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient) {
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {
 	defer ch.Close()
 	for req := range requests {
 		switch req.Type {
@@ -233,6 +246,15 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 					if role == RoleAdmin && lifecycle != nil {
 						fmt.Fprintln(t, "Lifecycle: start, stop, restart.")
 					}
+					if role == RoleAdmin && remembered != nil {
+						fmt.Fprintln(t, "Remembered login: auth-list [after-id], auth-revoke <id>, auth-revoke-all confirm.")
+					}
+				case "auth-list", "auth-revoke", "auth-revoke-all":
+					if role != RoleAdmin || remembered == nil {
+						fmt.Fprintln(t, "Unknown command. Type 'help'.")
+						continue
+					}
+					runRememberedCommand(t, remembered, strings.ToLower(verb), strings.TrimSpace(arg))
 				case "start", "stop", "restart":
 					if role != RoleAdmin || lifecycle == nil {
 						fmt.Fprintln(t, "Unknown command. Type 'help'.")
