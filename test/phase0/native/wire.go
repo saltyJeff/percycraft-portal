@@ -12,20 +12,28 @@ import (
 
 var badPacket = errors.New("invalid packet")
 
-// Nonnegative protocol integers only. These fields do not accept signed values.
+// Packet IDs and lengths must be nonnegative, unlike a handshake's protocol ID.
 func varint(r io.ByteReader) (int, error) {
+	n, err := signedVarint(r)
+	if err == nil && n < 0 {
+		return 0, badPacket
+	}
+	return int(n), err
+}
+
+func signedVarint(r io.ByteReader) (int32, error) {
 	var n uint32
 	for i := 0; i < 5; i++ {
 		b, err := r.ReadByte()
 		if err != nil {
 			return 0, err
 		}
-		if i == 4 && b > 7 {
+		if i == 4 && b > 15 {
 			return 0, badPacket
 		}
 		n |= uint32(b&127) << (7 * i)
 		if b < 128 {
-			return int(n), nil
+			return int32(n), nil
 		}
 	}
 	return 0, badPacket

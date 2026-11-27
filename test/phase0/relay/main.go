@@ -1,4 +1,4 @@
-// relay forwards one local Minecraft client at a time to the disposable fixture.
+// relay forwards local Minecraft traffic to the disposable fixture.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"sync"
 	"time"
 )
 
@@ -59,7 +60,11 @@ func bridge(parent context.Context, conn net.Conn, container string) error {
 }
 
 func serve(ctx context.Context, container string, smoke bool) error {
-	listener, err := net.Listen("tcp4", localAddress)
+	addr := localAddress
+	if smoke {
+		addr = "127.0.0.1:0"
+	}
+	listener, err := net.Listen("tcp4", addr)
 	if err != nil {
 		return err
 	}
@@ -67,14 +72,24 @@ func serve(ctx context.Context, container string, smoke bool) error {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
 	if smoke {
-		for range 2 {
-			if err := checkTransport(ctx, listener, container); err != nil {
-				return err
-			}
+		if err := checkTransport(ctx, listener, container, checkLogin); err != nil {
+			return err
 		}
+		log.Print("PASS: local relay delivered a native encryption request")
+		if err := checkTransport(ctx, listener, container, checkStatus); err != nil {
+			return err
+		}
+		log.Print("PASS: local relay delivered unauthenticated status and pong")
 		return nil
 	}
 	log.Printf("Vanilla probe ready at %s; press Ctrl+C to remove the fixture", localAddress)
+	connections := make(chan struct{}, 8)
+	var workers sync.WaitGroup
+	workerCtx, cancel := context.WithCancel(ctx)
+	defer func() {
+		cancel()
+		workers.Wait()
+	}()
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -83,8 +98,16 @@ func serve(ctx context.Context, container string, smoke bool) error {
 			}
 			return err
 		}
-		if err := bridge(ctx, conn, container); err != nil {
-			log.Print(err)
+		select {
+		case connections <- struct{}{}:
+			workers.Go(func() {
+				defer func() { <-connections }()
+				if err := bridge(workerCtx, conn, container); err != nil {
+					log.Print(err)
+				}
+			})
+		default:
+			_ = conn.Close()
 		}
 	}
 }

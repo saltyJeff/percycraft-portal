@@ -21,7 +21,7 @@ The security model is a password-protected perimeter for a trusted private commu
 External traffic must be encrypted, privileged interfaces must remain isolated, and all network-facing components must enforce bounded resource consumption.
 
 
-**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. Next: use a signed-in vanilla 26.3 client to verify live login, the dialog, and gameplay via the [loopback-only manual fixture](test/phase0/README.md#manual-vanilla-world-check). Compression, the restricted lifecycle controller, and the real-world data migration assessment also remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
+**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. The user reported that the [loopback-only vanilla world check](test/phase0/README.md#manual-vanilla-world-check) worked; detailed gameplay and negative-case results were not recorded. The probe answers unauthenticated server-list status and latency pings without contacting Paper. Compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
 
 ### Testing workflow simplifications
 

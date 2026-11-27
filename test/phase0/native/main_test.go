@@ -76,7 +76,7 @@ func TestEncryptedDialogExchange(t *testing.T) {
 						return [16]byte{}, loginFailure
 					}
 					return [16]byte{1}, nil
-				}, next)
+				}, next, nil)
 			}()
 			write := func(err error) {
 				t.Helper()

@@ -48,9 +48,13 @@ go test ./native -run '^$' -fuzz '^FuzzDialogResponse$' -fuzztime 10s
 3. Reconnect and submit `test`. Expect to join the world rather than receive the backend-free success message. Verify movement, chunk display, and a basic block interaction within the three-minute gameplay session. Report where any failure occurs.
 4. Disconnect and press Ctrl+C in the fixture terminal to remove the relay, containers, and temporary world.
 
-To check the transport without a game client, run `./test/phase0/verify.ps1 -AcceptMinecraftEula -ManualNative -CheckTransport`. It opens two consecutive connections through the host relay, checks the native encryption request on each, and exits. This passed on Docker Desktop; it does not authenticate a Minecraft account or join a world.
+To check the transport without a game client, run `./test/phase0/verify.ps1 -AcceptMinecraftEula -ManualNative -CheckTransport`. It checks the native encryption request and unauthenticated status/pong over separate relay connections, then exits. This passed on Docker Desktop; it does not authenticate an account or join a world.
+
+The probe now responds to Minecraft's server-list status and latency ping before login. Add `127.0.0.1:25570` to the multiplayer server list to see the Phase 0 message and ping. This works with or without the Paper fixture and while a login or gameplay session occupies the single login slot. The response describes the probe only; it does not expose player counts, names, or backend readiness.
 
 ## Observations and remaining checks
+
+- The user reported that the manual vanilla world flow worked. Individual gameplay and negative-case results were not separately recorded.
 
 - Latest checks: `go test ./...` and `go vet ./...` in both Go modules, `python -m pytest test/ -q --tb=short` (11 passed), both probe fuzz targets (4 seconds each), PowerShell parse, Compose config validation and Linux amd64 cross-builds passed. Linux `go test -race ./...` passed for both modules in the prior evidence run.
 - The full `verify.ps1 -AcceptMinecraftEula` run passed with the revised fixture. `TestPhase0SSHForwardToPaper` invokes the production legacy connection handler with an ephemeral host key and fixture password callback. The pinned-host-key client used encrypted SSH `direct-tcpip` to `localhost:25565`, received 32 Paper registry packets, entered play, and received a chunk. The SSH client hop is encrypted; the Paper hop stays plaintext on loopback. This does not exercise the legacy launcher or the future shared-port listener.

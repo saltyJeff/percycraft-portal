@@ -112,16 +112,16 @@ func offlineUUID(name string) [16]byte {
 	return id
 }
 
-func probe(c net.Conn, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff) error {
+func probe(c net.Conn, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff, loginSlot chan struct{}) error {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(12 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
 	r := bufio.NewReaderSize(c, 1024)
 	id, payload, err := readPacket(r, 1024)
 	if err != nil || id != 0 {
 		return badPacket
 	}
-	protocol, err := varint(payload)
-	if err != nil || protocol != version.ProtocolVersion {
+	protocol, err := signedVarint(payload)
+	if err != nil {
 		return badPacket
 	}
 	if _, err := field(payload, 255); err != nil {
@@ -131,9 +131,24 @@ func probe(c net.Conn, key *rsa.PrivateKey, hash []byte, verify verifier, next h
 		return err
 	}
 	state, err := varint(payload)
-	if err != nil || state != 2 || payload.Len() != 0 {
+	if err != nil || payload.Len() != 0 {
 		return badPacket
 	}
+	if state == 1 {
+		return serveStatus(c, r)
+	}
+	if state != 2 || protocol != version.ProtocolVersion {
+		return badPacket
+	}
+	if loginSlot != nil {
+		select {
+		case loginSlot <- struct{}{}:
+			defer func() { <-loginSlot }()
+		default:
+			return errors.New("probe already handling a login or gameplay session")
+		}
+	}
+	_ = c.SetDeadline(time.Now().Add(12 * time.Second))
 	id, payload, err = readPacket(r, 128)
 	if err != nil || id != int(packetid.ServerboundLoginHello) {
 		return badPacket
@@ -294,14 +309,23 @@ func main() {
 	}
 	defer l.Close()
 	log.Printf("Phase 0 native dialog probe, protocol %d at %s; fixture backend: %t", version.ProtocolVersion, listenAddr, next != nil)
+	connections := make(chan struct{}, 8)
+	loginSlot := make(chan struct{}, 1)
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			log.Fatal(err)
 		}
-		// Only one connection is processed at a time in this loopback-only probe.
-		if err := probe(c, key, hash, verifyAccount, next); err != nil {
-			log.Print("phase 0 connection ended with a protocol or transport error")
+		select {
+		case connections <- struct{}{}:
+			go func() {
+				defer func() { <-connections }()
+				if err := probe(c, key, hash, verifyAccount, next, loginSlot); err != nil && !errors.Is(err, io.EOF) {
+					log.Print("phase 0 connection ended with a protocol or transport error")
+				}
+			}()
+		default:
+			_ = c.Close()
 		}
 	}
 }
