@@ -96,7 +96,7 @@ func dialog(action string) (raw, error) {
 	// Configuration uses the context-free NBT codec, not a registry-holder ID.
 	return nbtBytes(map[string]any{
 		"type": "notice", "title": "Percycraft login", "pause": byte(0), "after_action": "wait_for_response",
-		"inputs": []map[string]any{{"type": "minecraft:text", "key": "password", "label": "Player password (visible)", "max_length": int32(72)}},
+		"inputs": []map[string]any{{"type": "minecraft:text", "key": "password", "label": "Player password", "max_length": int32(72)}},
 		"action": map[string]any{"label": "Submit", "action": map[string]any{"type": "minecraft:dynamic/custom", "id": action}},
 	})
 }
