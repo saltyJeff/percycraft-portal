@@ -24,11 +24,11 @@ func (d *dashboard) consoleHistory() *dashboardConsole {
 	return &dashboardConsole{online, lines}
 }
 
-var dashboardAccountsPage = template.Must(template.New("accounts").Parse(`<!doctype html>
+var dashboardAccountsPage = template.Must(template.New("accounts").Parse(dashboardNav + `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Remembered accounts</title>
-<main><h1>Remembered accounts</h1><p><a href="/">Back to status</a></p>
-{{if .}}<table><thead><tr><th>ID</th><th>Username</th><th>UUID</th><th>Last password login (UTC)</th><th>Action</th></tr></thead><tbody>
-{{range .}}<tr><td>{{.ID}}</td><td>{{if .Username}}{{.Username}}{{else}}(unknown){{end}}</td><td>{{.UUID}}</td><td>{{.At.Format "2006-01-02 15:04:05"}}</td><td><form method="post" action="/api/authorizations/revoke"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Revoke account {{.ID}}">Revoke</button></form></td></tr>{{end}}
+<link rel="stylesheet" href="/dashboard.css"><main><h1>Percycraft administration</h1>{{template "nav" .}}<h2>Remembered Players</h2>
+{{if .Entries}}<table><thead><tr><th>ID</th><th>Username</th><th>UUID</th><th>Last password login (UTC)</th><th>Action</th></tr></thead><tbody>
+{{range .Entries}}<tr><td>{{.ID}}</td><td>{{if .Username}}{{.Username}}{{else}}(unknown){{end}}</td><td>{{.UUID}}</td><td>{{.At.Format "2006-01-02 15:04:05"}}</td><td><form method="post" action="/api/authorizations/revoke"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Revoke account {{.ID}}">Revoke</button></form></td></tr>{{end}}
 </tbody></table><form method="post" action="/api/authorizations/revoke-all"><label><input type="checkbox" name="confirm" value="yes" required> Confirm revocation for every account</label> <button>Revoke all</button></form>
 {{else}}<p>No remembered accounts.</p>{{end}}
 </main></html>`))
@@ -58,6 +58,9 @@ func dashboardField(w http.ResponseWriter, r *http.Request, key string) (string,
 
 func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 	switch r.Method + " " + r.URL.Path {
+	case "GET /dashboard.css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		_, _ = w.Write(dashboardCSS)
 	case "GET /dashboard.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(dashboardJS)
@@ -97,7 +100,11 @@ func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		slog.Info("Dashboard console command sent")
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		if r.Header.Get("Accept") == "application/json" {
+			w.WriteHeader(http.StatusNoContent)
+		} else {
+			http.Redirect(w, r, "/console", http.StatusSeeOther)
+		}
 	case "GET /authorizations", "GET /api/authorizations":
 		if d.remembered == nil {
 			http.Error(w, "Authorization store not configured", http.StatusServiceUnavailable)
@@ -113,7 +120,10 @@ func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 			_ = json.NewEncoder(w).Encode(entries)
 		} else {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = dashboardAccountsPage.Execute(w, entries)
+			_ = dashboardAccountsPage.Execute(w, struct {
+				Tab     string
+				Entries []rememberedEntry
+			}{"accounts", entries})
 		}
 	case "POST /api/authorizations/revoke", "POST /api/authorizations/revoke-all":
 		if d.remembered == nil {

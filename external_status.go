@@ -119,14 +119,15 @@ type publicStatus struct {
 	} `json:"players"`
 }
 type externalStatus struct {
-	backend, motd string
-	mu            sync.Mutex
-	expires       time.Time
-	current       publicStatus
-	reachable     bool
-	dashboard     *dashboard
-	native        func(net.Conn, *bufio.Reader, int32)
-	remembered    *rememberedAuth
+	backend, motd  string
+	mu             sync.Mutex
+	expires        time.Time
+	current        publicStatus
+	reachable      bool
+	reachableSince time.Time
+	dashboard      *dashboard
+	native         func(net.Conn, *bufio.Reader, int32)
+	remembered     *rememberedAuth
 }
 
 func (s *externalStatus) response() []byte {
@@ -136,10 +137,15 @@ func (s *externalStatus) response() []byte {
 }
 
 func (s *externalStatus) snapshot() (publicStatus, bool) {
+	status, reachable, _ := s.observedStatus()
+	return status, reachable
+}
+
+func (s *externalStatus) observedStatus() (publicStatus, bool, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Now().Before(s.expires) {
-		return s.current, s.reachable
+		return s.current, s.reachable, s.reachableSince
 	}
 	status, err := s.query()
 	if err != nil {
@@ -148,9 +154,15 @@ func (s *externalStatus) snapshot() (publicStatus, bool) {
 			Text string `json:"text"`
 		}{s.motd})
 	}
+	now := time.Now()
+	if err != nil {
+		s.reachableSince = time.Time{}
+	} else if s.reachableSince.IsZero() {
+		s.reachableSince = now
+	}
 	s.current, s.reachable = status, err == nil
-	s.expires = time.Now().Add(2 * time.Second)
-	return s.current, s.reachable
+	s.expires = now.Add(2 * time.Second)
+	return s.current, s.reachable, s.reachableSince
 }
 
 func (s *externalStatus) query() (status publicStatus, err error) {

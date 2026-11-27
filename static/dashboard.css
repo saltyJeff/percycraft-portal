@@ -1,0 +1,7 @@
+main { max-width: 72rem; margin: auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid GrayText; }
+nav a { padding: .55rem .75rem; color: inherit; }
+nav a[aria-current="page"] { font-weight: bold; border-bottom: 3px solid currentColor; }
+pre { max-height: 28rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid GrayText; padding: .75rem; }
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: .4rem; border-bottom: 1px solid GrayText; }

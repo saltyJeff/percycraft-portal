@@ -13,6 +13,9 @@ import (
 //go:embed static/dashboard.js
 var dashboardJS []byte
 
+//go:embed static/dashboard.css
+var dashboardCSS []byte
+
 func (d *dashboard) serveConsoleEvents(w http.ResponseWriter, r *http.Request) {
 	if d.runner == nil {
 		http.Error(w, "Runner not configured", 503)

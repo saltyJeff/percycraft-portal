@@ -21,9 +21,10 @@ import (
 var containerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type lifecycleState struct {
-	State   string `json:"state"`
-	Running bool   `json:"running"`
-	Ready   bool   `json:"ready"`
+	State     string     `json:"state"`
+	Running   bool       `json:"running"`
+	Ready     bool       `json:"ready"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
 }
 
 type lifecycleController struct {
@@ -62,13 +63,18 @@ func (c *lifecycleController) observed(ctx context.Context) (lifecycleState, err
 	switch status {
 	case "running":
 		state := "STARTING"
-		if health == "healthy" {
-			state = "RUNNING"
+		result := lifecycleState{State: state, Running: true}
+		health, rawStarted, _ := strings.Cut(health, " ")
+		switch health {
+		case "healthy":
+			result.State, result.Ready = "RUNNING", true
+		case "unhealthy":
+			result.State = "FAILED"
 		}
-		if health == "unhealthy" {
-			state = "FAILED"
+		if started, err := time.Parse(time.RFC3339Nano, rawStarted); err == nil && !started.IsZero() {
+			result.StartedAt = &started
 		}
-		return lifecycleState{State: state, Running: true, Ready: health == "healthy"}, nil
+		return result, nil
 	case "created", "exited":
 		return lifecycleState{State: "STOPPED"}, nil
 	case "restarting":
@@ -156,7 +162,7 @@ func runLifecycleHost(socket, secret, id string) error {
 		var args []string
 		switch action {
 		case "inspect":
-			args = []string{"inspect", "--type=container", "--format", `{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}`}
+			args = []string{"inspect", "--type=container", "--format", `{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.State.StartedAt}}`}
 		case "start":
 			args = []string{"start"}
 		case "stop", "restart":

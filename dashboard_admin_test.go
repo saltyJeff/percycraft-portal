@@ -49,7 +49,11 @@ func TestDashboardAdministration(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	home := call("GET", "/", "", "", true, 200)
+	statusPage := call("GET", "/", "", "", true, 200)
+	if !strings.Contains(statusPage, "Observed Paper uptime") || strings.Contains(statusPage, `id="command-form"`) {
+		t.Fatal("incorrect Status tab")
+	}
+	home := call("GET", "/console", "", "", true, 200)
 	if strings.Contains(home, "<script>alert") || !strings.Contains(home, "&lt;script&gt;") {
 		t.Fatal("console output was not escaped")
 	}
@@ -77,6 +81,7 @@ func TestDashboardAdministration(t *testing.T) {
 	}
 	call("POST", "/api/console/command", url.Values{"command": {"say hi\nstop"}}.Encode(), origin, true, 400)
 	call("POST", "/api/console/command", "command="+strings.Repeat("x", 5000), origin, true, 413)
+	call("POST", "/api/console/command", "command=say+hello", "null", true, 403)
 	call("POST", "/api/console/command", "command=say+hello", origin, true, 503)
 
 	commands := make(chan runnerMessage, 1)
