@@ -16,10 +16,10 @@ import (
 )
 
 func handleConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort string) {
-	handleSSHConnection(nConn, config, sshPort, "", nil)
+	handleSSHConnection(nConn, config, sshPort, "", nil, nil)
 }
 
-func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole) {
+func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, backend string, runner *runnerConsole, lifecycle *lifecycleClient) {
 	defer nConn.Close()
 	id := nConn.RemoteAddr().String()
 	RegisterConnection(id)
@@ -103,7 +103,7 @@ func handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig, sshPort, back
 					return
 				}
 				if backend != "" {
-					handleExternalSession(ch, reqs, backend, role, runner)
+					handleExternalSession(ch, reqs, backend, role, runner, lifecycle)
 				} else {
 					handleSession(id, sshConn, ch, reqs, role, sshPort)
 				}
@@ -203,7 +203,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
-	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil, nil)
+	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil, nil, nil)
 }
 
 func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*ssh.ServerConfig, error) {
@@ -269,7 +269,7 @@ func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*s
 	return config, nil
 }
 
-func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole, status *externalStatus) error {
+func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole, status *externalStatus, lifecycle *lifecycleClient) error {
 	config, err := newSSHConfig(keyPath, playerHash, adminHash)
 	if err != nil {
 		return err
@@ -329,7 +329,7 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 					}
 					nConn = replayConn{Conn: nConn, reader: r}
 				}
-				handleSSHConnection(nConn, config, port, backend, runner)
+				handleSSHConnection(nConn, config, port, backend, runner, lifecycle)
 			}()
 		default:
 			_ = nConn.Close()

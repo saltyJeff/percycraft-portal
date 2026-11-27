@@ -166,10 +166,14 @@ func runExternalBackend() error {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
 	status := &externalStatus{backend: c.backend, motd: motd}
-	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status)
+	lifecycle, err := loadLifecycleClient()
+	if err != nil {
+		return err
+	}
+	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }
 
-func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole) {
+func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient) {
 	defer ch.Close()
 	for req := range requests {
 		switch req.Type {
@@ -206,6 +210,14 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 						_ = conn.Close()
 						fmt.Fprintln(t, "Paper TCP endpoint reachable.")
 					}
+					if role == RoleAdmin && lifecycle != nil {
+						state, err := lifecycle.request("status")
+						if err != nil {
+							fmt.Fprintln(t, err)
+						} else {
+							fmt.Fprintf(t, "Lifecycle: %s (ready: %t)\n", state.State, state.Ready)
+						}
+					}
 					if privileged {
 						_, online := runner.history(0)
 						fmt.Fprintf(t, "Runner connected: %t\n", online)
@@ -214,6 +226,24 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 					fmt.Fprintln(t, "Commands: status, help, exit.")
 					if privileged {
 						fmt.Fprintln(t, "Admin: logs, watch, unwatch, console <command>.")
+					}
+					if role == RoleAdmin && lifecycle != nil {
+						fmt.Fprintln(t, "Lifecycle: start, stop, restart.")
+					}
+				case "start", "stop", "restart":
+					if role != RoleAdmin || lifecycle == nil {
+						fmt.Fprintln(t, "Unknown command. Type 'help'.")
+						continue
+					}
+					if arg != "" {
+						fmt.Fprintln(t, "Lifecycle commands take no arguments.")
+						continue
+					}
+					state, err := lifecycle.request(strings.ToLower(verb))
+					if err != nil {
+						fmt.Fprintln(t, err)
+					} else {
+						fmt.Fprintf(t, "Lifecycle: %s (ready: %t)\n", state.State, state.Ready)
 					}
 				case "watch", "unwatch":
 					if !privileged {

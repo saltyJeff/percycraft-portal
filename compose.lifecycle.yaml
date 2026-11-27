@@ -1,0 +1,15 @@
+# Optional Linux Docker host lifecycle integration.
+services:
+  percycraft:
+    group_add:
+      - ${LIFECYCLE_GID:?Set the host lifecycle socket group ID}
+    environment:
+      LIFECYCLE_SOCKET: /run/percycraft-lifecycle/controller.sock
+      LIFECYCLE_TOKEN_FILE: /run/secrets/lifecycle_token
+    volumes:
+      - ${LIFECYCLE_DIR:?Set the absolute host lifecycle socket directory}:/run/percycraft-lifecycle:ro
+    secrets:
+      - lifecycle_token
+secrets:
+  lifecycle_token:
+    file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR}/lifecycle.token

@@ -729,7 +729,7 @@ The containerized deployment is isolated, persistent, recoverable, and appropria
 
 ## Phase 2 — Privileged Administration Service
 
-Implement the runner WebSocket client and adapt the existing SSH TUI. The [opt-in SSH console preview](PHASE2.md) uses one shared runner connection. The separate lifecycle controller is not implemented.
+Implement the runner WebSocket client and adapt the existing SSH TUI. The [opt-in SSH console preview](PHASE2.md) uses one shared runner connection. An optional Linux host lifecycle controller targets one fixed Docker container ID; its HTTP behavior is covered by simulated-backend tests, but an end-to-end Linux deployment rehearsal is still open.
 
 ### Functional Acceptance
 
