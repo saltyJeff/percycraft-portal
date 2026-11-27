@@ -51,7 +51,7 @@ services:
       GID: ${MINECRAFT_GID:-1000}
       MEMORY: ${MINECRAFT_MEMORY:-1G}
     volumes:
-      - world-data:/data
+      - ${MINECRAFT_DATA_DIR:-world-data}:/data
     mem_limit: ${MINECRAFT_MEMORY_LIMIT:-2g}
     pids_limit: 256
     ulimits:

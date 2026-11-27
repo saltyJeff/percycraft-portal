@@ -14,46 +14,44 @@ Percycraft Portal is a lightweight Go authentication gateway and administrative 
 
 ## Quickstart
 
-1. **Create secrets (`./secrets`):**
+1. **World directory & `minecraft` user:**
+   Ensure `/srv/minecraft` is owned by `minecraft:minecraft` and get its numeric IDs:
+   ```bash
+   sudo mkdir -p /srv/minecraft && sudo chown -R minecraft:minecraft /srv/minecraft
+   id -u minecraft && id -g minecraft
+   ```
+
+2. **Paper JAR:**
+   `itzg/minecraft-server` downloads the pinned Paper JAR (`TYPE: PAPER`, `VERSION: 26.3`, `PAPER_BUILD: 263`) into `/srv/minecraft` automatically. To supply your own JAR, put it in `/srv/minecraft/<your-paper.jar>` and set `TYPE=CUSTOM` and `CUSTOM_SERVER=/data/<your-paper.jar>`.
+
+3. **SSH host key:**
+   Percycraft auto-generates an Ed25519 key at `/data/ssh_host_key` inside the `portal-data` volume on first start. To create or migrate your own key instead:
+   ```bash
+   ssh-keygen -t ed25519 -f ssh_host_key -N ""
+   ```
+   Copy `ssh_host_key` into `portal-data` as `/data/ssh_host_key` (mode `600`, owned by `10001:10001`).
+
+4. **`.env`, secrets, and start:**
    ```bash
    mkdir -p secrets && chmod 700 secrets
-   # Generate distinct bcrypt hashes (cost 12) for player and admin
    htpasswd -nbBC 12 "" "your-player-password" | tr -d ':\n' > secrets/player.hash
    htpasswd -nbBC 12 "" "your-admin-password"  | tr -d ':\n' > secrets/admin.hash
-   # Generate a 32+ char URL-safe runner token
    openssl rand -base64 32 | tr '+/' '-_' | tr -d '=' > secrets/runner.password
    chmod 644 secrets/player.hash secrets/admin.hash secrets/runner.password
    ```
-   *(Keep `./secrets` mode `700`; `644` inside it lets the non-root portal UID `10001` read mounted Docker secrets.)*
-
-2. **Configure `.env`:**
+   In `.env` (using the UID/GID from step 1):
    ```env
    MINECRAFT_EULA=TRUE
+   MINECRAFT_DATA_DIR=/srv/minecraft
+   MINECRAFT_UID=1000
+   MINECRAFT_GID=1000
    PORTAL_SECRETS_DIR=./secrets
-   PORTAL_PORT=25565
-   MOTD=My Paper Server
    AUTH_REFRESH_PERIOD=30d
    ```
-
-3. **Start the stack (native login + runner console + SSH admin dashboard):**
+   Start:
    ```bash
    docker compose -f compose.external.yaml -f compose.native.yaml -f compose.runner.yaml -f compose.dashboard.yaml up -d
    ```
-
-4. **Connect:**
-   - **Direct Minecraft Java 26.3 login:** add `your-server:25565` in Minecraft and enter your player password in the dialog (remembered for `AUTH_REFRESH_PERIOD`).
-   - **SSH gameplay tunnel (no Minecraft password prompt):**
-     ```bash
-     ssh -N -p 25565 -L 127.0.0.1:25565:localhost:25565 player@your-server
-     ```
-     Then connect in Minecraft to `127.0.0.1:25565`.
-   - **Admin HTTP dashboard:**
-     ```bash
-     ssh -N -p 25565 -L 127.0.0.1:8080:localhost:8080 admin@your-server
-     ```
-     Open `http://127.0.0.1:8080/` in your browser.
-
-5. **Graceful shutdown:** `docker compose stop` sends `SIGTERM` to `mc-server-runner`, which sends `stop` to Paper and waits up to `STOP_DURATION` (60s) inside Docker's `stop_grace_period` (90s) so worlds save before exit.
 
 ## Deployment (Docker Compose)
 
