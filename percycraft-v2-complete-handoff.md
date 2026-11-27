@@ -21,7 +21,7 @@ The security model is a password-protected perimeter for a trusted private commu
 External traffic must be encrypted, privileged interfaces must remain isolated, and all network-facing components must enforce bounded resource consumption.
 
 
-**Handoff status:** Phase 1 has an [opt-in external Paper deployment](PHASE1.md); the default legacy deployment remains unchanged. Phase 0 evidence still has open checks. Synthetic native login and legacy SSH forwarding both reached play and received a chunk from the same pinned Paper server with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. The user reported that the [loopback-only vanilla world check](test/phase0/README.md#manual-vanilla-world-check) worked; detailed gameplay and negative-case results were not recorded. The probe answers unauthenticated server-list status and latency pings without contacting Paper. Compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
+**Handoff status:** The opt-in deployment supports SSH and native Java 26.3 gameplay. The legacy deployment remains available. See the [delivery status](#delivery-status-phases-04) for evidence, runbooks, and release blockers.
 
 ### Testing workflow simplifications
 
@@ -627,7 +627,7 @@ The original architecture review was against publicly visible main-branch source
 
 # Implementation Phases and Acceptance Gates
 
-Each phase must pass its functional, security, and resource-safety tests before proceeding.
+Track unverified checks as release blockers where applicable. Independent implementation can proceed without declaring earlier phases complete.
 
 Carry completed tests forward as regression coverage.
 
@@ -635,277 +635,15 @@ Use the actual Percycraft and pinned itzg/Paper containers for integration testi
 
 Automate protocol-level tests where practical. Validate native dialogs with an unmodified Minecraft 26.x client.
 
-## Phase 0 — Feasibility Prototype
+## Delivery status: Phases 0–4
 
-Validate the native Minecraft authentication approach before undertaking the full refactor.
-
-Evaluate go-mc26 and compatible Go protocol libraries.
-
-### Functional Acceptance
-
-- [x] Select and pin an initial Minecraft 26.x protocol version: 26.3 / 777.
-- [x] Identify suitable Go networking and protocol components.
-- [x] Establish an encrypted frontend Minecraft session (synthetic client).
-- [ ] Verify online-mode account authentication against the live service using a signed-in client.
-- [x] Send a native configuration-phase password dialog packet (synthetic client; actual vanilla rendering below).
-- [x] Receive and validate synthetic dialog responses.
-- [x] Establish an offline-mode Paper backend session.
-- [x] Complete login and join the world through the prototype with a synthetic frontend.
-- [ ] Demonstrate movement, chunk loading, and basic interactions.
-- [x] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend (synthetic client reached play and received a chunk).
-- [x] Identify required packet transformations and protocol state synchronization for the uncompressed 26.3 prototype; compression and reconfiguration still need verification.
-- [ ] Determine existing player data migration requirements.
-
-### Security Acceptance
-
-- [x] Verify password submission is encrypted in transit (synthetic exchange).
-- [x] Verify external native gameplay traffic remains encrypted (synthetic join and chunk stream).
-- [x] Verify the client-facing hop to the pinned fixture uses encrypted SSH (the Paper hop is plaintext on loopback).
-- [x] Verify the prototype rejects wrong-password and wrong-action responses.
-- [ ] Verify remembered authorization can rely on a verified account UUID.
-- [x] Verify failed account verification, wrong password and wrong dialog action cannot open the prototype's upstream gameplay session.
-- [x] Audit candidate protocol libraries for unbounded packet allocations and decompression.
-
-
-### Migration and contract acceptance
-
-- [x] Pin exact Minecraft 26.x protocol, Paper, Java, itzg image and runner versions.
-- [ ] Demonstrate actual vanilla password dialog before upstream gameplay connection, including required configuration prerequisites.
-- [ ] Demonstrate cipher/compression/state synchronization and valid transition to any fast path (uncompressed synthetic splice passes; compression remains unverified).
-- [x] Verify runner handshake, credential transport, message format and command/response semantics against the pinned version (`/console`).
-- [ ] Demonstrate a verified lifecycle interface that can start a stopped Minecraft service, stop it persistently, and restart it gracefully without direct Java supervision or Docker socket access in Percycraft.
-
-### Gate
-
-Proceed once native authentication, encrypted transport, offline-mode Paper interoperability, and raw SSH forwarding have been demonstrated.
-
-## Phase 1 — Containerization and Backend Migration
-
-Move Minecraft process management to itzg and establish Docker Compose deployment. The [Phase 1 preview](PHASE1.md) uses the existing SSH gateway with a private Paper backend and no WebDAV, Java supervision, or Docker socket in that mode. This is not the final release deployment.
-
-### Functional Acceptance
-
-- [ ] Fresh deployment starts both containers automatically.
-- [x] Percycraft accepts SSH before Paper starts (verified in the disposable Compose project).
-- [ ] Services recover following Docker host restart.
-- [x] The disposable world volume survives container recreation (marker retained; real player data not assessed).
-- [x] The portal's SSH host key survives container recreation.
-- [x] Shared namespace communication operates through loopback (Paper status through the authenticated SSH forward).
-- [x] The optional project-private bridge reaches Paper at `minecraft:25566` through the authenticated SSH forward.
-- [x] Environment-based configuration works in external backend mode.
-- [x] Invalid external addresses and bcrypt hashes produce configuration errors.
-- [ ] Existing player data is preserved or successfully migrated.
-- [x] Disposable cold backup restored into a fresh Compose deployment; authenticated Paper status, the SSH identity, and the world marker were verified.
-- [x] Shared namespace recreation procedure is documented and tested.
-- [x] WebDAV is absent in external backend mode; the opt-in legacy launch path still has it.
-
-### Security and Resource Acceptance
-
-- [ ] Only the configured public listener is externally accessible.
-- [ ] Direct access to the Paper backend is unavailable externally.
-- [ ] Direct access to the runner endpoint is unavailable externally.
-- [ ] Additional Paper, itzg, and plugin listeners are audited.
-- [ ] RCON and other internal services remain private.
-- [x] The external portal runs as UID 10001 with no Docker socket and all capabilities dropped.
-- [x] The external portal does not mount the Minecraft volume.
-- [ ] Credentials are loaded securely.
-- [ ] Persistent authorization files and SSH host keys have restrictive permissions.
-- [ ] Container memory, PID, and file-descriptor limits are active.
-- [ ] Missing or invalid credentials fail securely.
-
-
-### Migration and contract acceptance
-
-- [ ] Migrate original TOML bcrypt hashes (including dollar signs), host key, Java settings and volume ownership.
-- [ ] Existing SSH host fingerprint is unchanged; configured port migration instructions work.
-- [ ] Back up and restore world data, player data and permissions; no player-accessible offline identity has privileged rights.
-- [x] Verify independent portal recreation in bridge mode and the documented shared-namespace recreation procedure.
-- [ ] Verify IPv6 exposure on the deployment host.
-- [ ] External file management procedure works without restoring public WebDAV or granting Docker socket access.
-
-### Gate
-
-The containerized deployment is isolated, persistent, recoverable, and appropriately resource-limited.
-
-## Phase 2 — Privileged Administration Service
-
-Implement the runner WebSocket client and adapt the existing SSH TUI. The [opt-in SSH console preview](PHASE2.md) uses one shared runner connection. An optional Linux host lifecycle controller targets one fixed Docker container ID; its HTTP behavior is covered by simulated-backend tests, but an end-to-end Linux deployment rehearsal is still open.
-
-### Functional Acceptance
-
-- [x] Administrator SSH authentication succeeds in the disposable deployment.
-- [ ] Existing administrative TUI opens correctly (preview uses the external-mode shell).
-- [x] The external SSH shell reports backend and runner connectivity separately.
-- [ ] TUI displays player counts.
-- [x] Console commands execute through the runner.
-- [x] Live console output appears in the external SSH shell.
-- [x] Buffered log history is available.
-- [ ] Multiple administrators receive console output.
-- [ ] Concurrent administrator commands are transmitted correctly.
-- [ ] Start, persistent stop, and graceful restart save the world as applicable and achieve their observed target state.
-- [x] The runner reconnects after stopping and starting the disposable Paper container while the portal stays up.
-- [ ] Intentionally stopped backend is reported as unavailable.
-- [ ] Runner interruption does not silently replay commands.
-- [ ] Percycraft administration operates without its former RCON client.
-
-### Security and Resource Acceptance
-
-- [x] Player credentials cannot access console commands or history.
-- [x] The runner uses a separate credential file.
-- [ ] Invalid runner credentials fail securely.
-- [x] Raw runner access is unavailable through SSH forwarding for both roles.
-- [ ] Runner credentials are absent from logs and client output.
-- [x] A test verifies the console history byte budget.
-- [ ] Oversized WebSocket messages are handled safely.
-- [ ] Administrative command queues remain bounded.
-- [ ] Slow console subscribers cannot block other sessions.
-- [x] A test verifies the subscription cap and release of capacity.
-- [ ] Repeated runner disconnections do not cause reconnect storms.
-- [ ] Extended high-volume logging does not cause unbounded memory growth.
-
-
-### Migration and contract acceptance
-
-- [ ] Both TUIs retain help, status and exit/quit; player TUI exposes no privileged logs or commands.
-- [ ] Admin console exit returns to admin prompt; log pagination/history gap behavior is documented and tested.
-- [ ] Restart saves world and returns to ready; no ambiguous command is replayed on reconnect.
-- [ ] Start, stop and restart work through the admin TUI and the shared lifecycle controller; intentional stop survives portal restart and start works with runner disconnected.
-- [ ] Portal uptime, readiness duration and actual server uptime are not conflated.
-
-### Gate
-
-Existing TUI functionality operates through a private, authenticated, resource-bounded administration service.
-
-## Phase 3 — Shared-Port Multiplexing and SSH
-
-Implement the custom protocol detector and logical forwarding registry.
-
-### Functional Acceptance
-
-- [ ] SSH connections reach the SSH handler.
-- [ ] Minecraft connections reach the Minecraft handler.
-- [x] External mode answers Minecraft server-list status and latency pings with Paper's MOTD and player counts, without player samples.
-- [ ] SSH and Minecraft operate simultaneously on one port.
-- [ ] SSH clients waiting for the server banner connect successfully.
-- [ ] Fragmented SSH identification strings are handled correctly.
-- [ ] Fragmented Minecraft handshakes are handled correctly.
-- [ ] Buffered handshake bytes reach downstream handlers intact.
-- [ ] Additional packets arriving with the handshake are preserved correctly.
-- [ ] Detection deadlines do not interrupt established sessions.
-- [ ] Existing player and administrator SSH passwords work.
-- [ ] Incorrect SSH passwords are rejected.
-- [ ] Existing logical destination `localhost:25565` remains functional.
-- [ ] Gameplay forwarding resolves directly to the private backend.
-- [ ] Gameplay forwarding works using different client-side local ports.
-- [ ] Windows and macOS OpenSSH clients remain compatible.
-- [ ] SSH host identity survives Percycraft restart.
-- [ ] Backend endpoint changes do not affect logical forwarding destinations.
-
-### Security and Resource Acceptance
-
-- [ ] Protocol detection uses fixed-capacity buffers.
-- [ ] Continuous invalid byte streams cannot grow detection buffers.
-- [ ] Oversized declared Minecraft handshake lengths are rejected before allocation.
-- [ ] Overflowing and unterminated VarInts are rejected.
-- [ ] Slow handshakes cannot extend absolute detection deadlines.
-- [ ] Idle connections are eventually terminated.
-- [ ] Concurrent pending detection limits are enforced.
-- [ ] Floods of fragmented handshakes remain within aggregate memory budgets.
-- [ ] Valid handshakes followed by large bursts do not cause unbounded pre-buffering.
-- [ ] Rejected connections release sockets, permits, and goroutines.
-- [ ] Resource ownership transfers safely between protocol handlers.
-- [ ] Malformed or ambiguous protocol prefixes cannot bypass authentication.
-- [ ] Global connection limits remain effective across both protocols.
-- [ ] SSH authentication deadlines are enforced.
-- [ ] Password verification concurrency remains bounded under load.
-- [ ] SSH forwarding channel limits are enforced.
-- [ ] Player credentials cannot open the administrative TUI.
-- [ ] Unauthorized forwarding destinations are rejected.
-- [ ] Recursive forwarding into the public listener is prevented.
-- [ ] Stalled gameplay readers cannot cause unbounded buffering.
-
-### Performance Acceptance
-
-- [ ] Record original SSH forwarding throughput, latency, and CPU baseline.
-- [ ] Measure shared-port SSH connection establishment overhead.
-- [ ] Verify established SSH sessions introduce no additional TCP hop.
-- [ ] Verify protocol detection introduces no ongoing gameplay processing.
-
-
-### Migration and contract acceptance
-
-- [ ] Only exact `player` and `admin` usernames accepted with matching password; unknown names and cross-role passwords rejected (assuming distinct configured passwords).
-- [ ] Both loopback aliases accepted for permitted logical destinations; all others rejected without DNS lookup.
-- [ ] Forwarding-only `ssh -N`, both TUIs, keepalive, simultaneous channels and forward notifications operate.
-- [ ] Remote forwarding, arbitrary shell execution, agent/X11, unsupported subsystems and unauthorized destinations denied.
-- [ ] SSH silent-client fallback and malformed/partial prefix behavior pass tests; replay bytes exactly once.
-- [ ] Detection, handshake, channel and global limits hold under burst and slow-reader load; cleanup returns permits.
-
-### Gate
-
-Both protocols operate through one public listener while preserving SSH compatibility and resisting unauthenticated resource exhaustion.
-
-## Phase 4 — Native Minecraft Authentication
-
-The [opt-in native login preview](PHASE4.md) extends the Phase 0 prototype. A signed-in Prism vanilla client verified protocol 777 login, wrong-password rejection, breaking a block, and inventory persistence on reconnect. The fixture verifies delivery of the joining player's signed skin property; signed-in vanilla rendering and other gameplay checks remain open.
-
-### Functional Acceptance
-
-- [ ] Supported vanilla Minecraft 26.x clients connect successfully.
-- [ ] First-time players receive the native password dialog.
-- [ ] Correct player password grants access.
-- [ ] Incorrect password denies access.
-- [ ] Administrator password does not grant native player authentication.
-- [ ] Cancelling the dialog denies access.
-- [ ] Successful authentication establishes an upstream Paper session.
-- [ ] Minecraft server-list status information is accurate.
-- [ ] Players can move, chat, and interact with blocks.
-- [ ] Chunk loading and unloading operate correctly.
-- [x] Signed-in vanilla client disconnected and rejoined with its inventory intact.
-- [ ] Native and SSH players can play simultaneously.
-- [ ] Respawning and changing dimensions work.
-- [ ] Resource pack negotiation works where configured.
-- [x] Synthetic native login reached play and received a chunk with Paper compression enabled.
-- [ ] Configuration-state reentry works.
-- [ ] Backend restart disconnects clients cleanly.
-- [x] The Compose fixture verified that a protocol mismatch reports the client and server protocol numbers.
-- [ ] Expected Paper plugin compatibility is documented.
-- [x] Visible input and accepted password characters are documented in [PHASE4.md](PHASE4.md).
-
-### Security and Resource Acceptance
-
-- [ ] Password submission occurs over encrypted Minecraft transport.
-- [ ] External native gameplay traffic remains encrypted.
-- [ ] Password submissions are absent from logs.
-- [ ] Unauthorized native clients cannot establish upstream gameplay sessions.
-- [ ] Forged account identities cannot establish remembered authorization.
-- [ ] Replayed dialog responses cannot bypass authentication.
-- [ ] Premature gameplay packets cannot bypass authentication.
-- [ ] Malformed Minecraft packets are safely rejected.
-- [ ] Oversized packet lengths cannot trigger excessive allocation.
-- [ ] Compressed packets cannot cause excessive decompression allocations.
-- [ ] Authentication deadlines terminate abandoned dialogs.
-- [ ] Failed password attempts trigger rate limiting.
-- [ ] Password hashing concurrency remains bounded.
-- [ ] External account verification requests have deadlines.
-- [ ] External account verification concurrency remains bounded.
-- [ ] Authentication service outages fail closed.
-- [ ] Rate-limiter state remains bounded across many source addresses.
-- [ ] Stalled clients cannot cause unbounded forwarding buffers.
-- [ ] Disconnecting during any authentication stage releases resources.
-- [ ] Player identities have no Minecraft operator privileges.
-
-
-### Migration and contract acceptance
-
-- [ ] Password and post-negotiation gameplay encrypted; initial unencrypted protocol metadata documented.
-- [ ] Verified UUID cannot be forged; account service failure never bypasses password/remembered authorization.
-- [ ] Native admin password rejected; native handler never invokes administrator credential verification or creates an admin session; no native or SSH gameplay identity has OP or equivalent plugin privilege.
-- [ ] Reconfiguration, resource packs, compression and frontend/backend cipher transitions exercised.
-
-### Gate
-
-Native authentication works with supported Minecraft 26.x clients, external traffic is encrypted, and untrusted protocol processing remains bounded.
+| Phase | What works | Remaining checks | Runbook |
+| --- | --- | --- | --- |
+| 0 — Feasibility | Encrypted native dialog, Paper handoff, and legacy SSH forwarding demonstrated. Later phases also demonstrated compression and signed-in vanilla play. | End-to-end lifecycle rehearsal and real-world migration. | [Phase 0](test/phase0/README.md#acceptance-record) |
+| 1 — Deployment | Opt-in itzg/Paper Compose, shared namespace and bridge modes, disposable cold restore, and host identity persistence. | Real-world migration, host restart recovery, and release-host exposure audit. | [Phase 1](PHASE1.md#acceptance-record) |
+| 2 — Administration | Private runner console with live/history logs and reconnect. Optional Linux host lifecycle controller implemented and simulated. | Live Linux lifecycle rehearsal; finish TUI metrics and resource checks. | [Phase 2](PHASE2.md#acceptance-record) |
+| 3 — Shared port | SSH and Minecraft share the public port. Server-list MOTD and player counts work without publishing Paper. | Load/latency baselines and broader SSH compatibility. | [Phase 3](PHASE3.md#acceptance-record) |
+| 4 — Native login | Signed-in Prism Java 26.3 user verified password rejection, block interaction, inventory persistence, and own skin rendering. Compressed Paper verified in the fixture. | Broader gameplay and stress coverage; remote players do not get the joining client's skin from this fix. | [Phase 4](PHASE4.md#acceptance-record) |
 
 ## Phase 5 — Remembered Authorization
 

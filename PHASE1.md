@@ -46,3 +46,49 @@ For a real backup, retain both volume archives, the Compose configuration and ov
 ## Verification and limits
 
 With Go, PowerShell, OpenSSH `ssh-keyscan`, Python with `bcrypt`, and local Docker, run `./test/verify-external.ps1 -AcceptMinecraftEula`. Add `-Bridge` to verify the optional bridge topology. Both runs use temporary secrets and volumes, bind SSH to host loopback, and check that Paper publishes no ports. They verify startup, Minecraft status through authenticated SSH, rejection of unrelated SSH destinations, and preservation of the host key and world volume across recreation. Bridge mode additionally checks that Paper keeps running when the portal is replaced. Neither run exercises a vanilla world session. Docker host restart, real-data migration and restoration, and IPv6 exposure still need verification. The legacy mode still contains WebDAV and should not be mistaken for the new deployment.
+
+## Acceptance record
+
+### Functional Acceptance
+
+- [ ] Fresh deployment starts both containers automatically.
+- [x] Percycraft accepts SSH before Paper starts (verified in the disposable Compose project).
+- [ ] Services recover following Docker host restart.
+- [x] The disposable world volume survives container recreation (marker retained; real player data not assessed).
+- [x] The portal's SSH host key survives container recreation.
+- [x] Shared namespace communication operates through loopback (Paper status through the authenticated SSH forward).
+- [x] The optional project-private bridge reaches Paper at `minecraft:25566` through the authenticated SSH forward.
+- [x] Environment-based configuration works in external backend mode.
+- [x] Invalid external addresses and bcrypt hashes produce configuration errors.
+- [ ] Existing player data is preserved or successfully migrated.
+- [x] Disposable cold backup restored into a fresh Compose deployment; authenticated Paper status, the SSH identity, and the world marker were verified.
+- [x] Shared namespace recreation procedure is documented and tested.
+- [x] WebDAV is absent in external backend mode; the opt-in legacy launch path still has it.
+
+### Security and Resource Acceptance
+
+- [ ] Only the configured public listener is externally accessible.
+- [ ] Direct access to the Paper backend is unavailable externally.
+- [ ] Direct access to the runner endpoint is unavailable externally.
+- [ ] Additional Paper, itzg, and plugin listeners are audited.
+- [ ] RCON and other internal services remain private.
+- [x] The external portal runs as UID 10001 with no Docker socket and all capabilities dropped.
+- [x] The external portal does not mount the Minecraft volume.
+- [ ] Credentials are loaded securely.
+- [ ] Persistent authorization files and SSH host keys have restrictive permissions.
+- [ ] Container memory, PID, and file-descriptor limits are active.
+- [ ] Missing or invalid credentials fail securely.
+
+
+### Migration and contract acceptance
+
+- [ ] Migrate original TOML bcrypt hashes (including dollar signs), host key, Java settings and volume ownership.
+- [ ] Existing SSH host fingerprint is unchanged; configured port migration instructions work.
+- [ ] Back up and restore world data, player data and permissions; no player-accessible offline identity has privileged rights.
+- [x] Verify independent portal recreation in bridge mode and the documented shared-namespace recreation procedure.
+- [ ] Verify IPv6 exposure on the deployment host.
+- [ ] External file management procedure works without restoring public WebDAV or granting Docker socket access.
+
+### Gate
+
+The containerized deployment is isolated, persistent, recoverable, and appropriately resource-limited.

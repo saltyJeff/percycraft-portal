@@ -65,3 +65,43 @@ The probe now responds to Minecraft's server-list status and latency ping before
 - Pinned runner: `/console`, `WEBSOCKET_CONSOLE`, `WEBSOCKET_ADDRESS`, `WEBSOCKET_PASSWORD`, `WEBSOCKET_ALLOWED_ORIGINS`; offer `mc-server-runner-ws-v1, <password>` plus the exact allowlisted `Origin`. The tested server did not echo a selected WebSocket subprotocol. A wrong password returned 401 and mismatched origin 403. The first message was `logHistory`; JSON text `{"type":"stdin","data":"say <marker>"}` without a trailing newline produced async `stdout` containing Paper's marker. A successful WebSocket write is not execution confirmation. The pinned runner source warrants additional robustness review before production: client-map removal is outside the mutex; keep debug logging disabled and never forward the runner socket to SSH clients.
 - Docker host smoke: `stop` triggered world saving and an exit code of 0; after 12 seconds the container remained stopped under `unless-stopped`. `start` and `restart` returned to observed Paper readiness. This confirms Docker's primitive lifecycle semantics, not a Percycraft lifecycle transport. The runner is in the stopped container and cannot implement start. Candidate: a host-owned Unix-socket controller mounted separately from the engine socket into the portal, authenticating a dedicated credential, targeting a fixed Compose project/service, serializing actions and persisting desired state. It must be validated across portal/container recreation, engine restart, and hung- or failed-operation cases. Do not give the portal the Docker socket or promote the smoke script into the production controller.
 - Before migrating real worlds, back up first. Compare current online/offline mode and UUID-keyed `playerdata`, advancements, stats and plugin data. Audit existing `ops.json` and plugin grants separately. The fixture does not determine migration requirements for the real deployment or change any world data outside its disposable volume.
+
+## Acceptance record
+
+### Functional Acceptance
+
+- [x] Select and pin an initial Minecraft 26.x protocol version: 26.3 / 777.
+- [x] Identify suitable Go networking and protocol components.
+- [x] Establish an encrypted frontend Minecraft session (synthetic client).
+- [ ] Verify online-mode account authentication against the live service using a signed-in client.
+- [x] Send a native configuration-phase password dialog packet (synthetic client; actual vanilla rendering below).
+- [x] Receive and validate synthetic dialog responses.
+- [x] Establish an offline-mode Paper backend session.
+- [x] Complete login and join the world through the prototype with a synthetic frontend.
+- [ ] Demonstrate movement, chunk loading, and basic interactions.
+- [x] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend (synthetic client reached play and received a chunk).
+- [x] Identify required packet transformations and protocol state synchronization for the uncompressed 26.3 prototype; compression and reconfiguration still need verification.
+- [ ] Determine existing player data migration requirements.
+
+### Security Acceptance
+
+- [x] Verify password submission is encrypted in transit (synthetic exchange).
+- [x] Verify external native gameplay traffic remains encrypted (synthetic join and chunk stream).
+- [x] Verify the client-facing hop to the pinned fixture uses encrypted SSH (the Paper hop is plaintext on loopback).
+- [x] Verify the prototype rejects wrong-password and wrong-action responses.
+- [ ] Verify remembered authorization can rely on a verified account UUID.
+- [x] Verify failed account verification, wrong password and wrong dialog action cannot open the prototype's upstream gameplay session.
+- [x] Audit candidate protocol libraries for unbounded packet allocations and decompression.
+
+
+### Migration and contract acceptance
+
+- [x] Pin exact Minecraft 26.x protocol, Paper, Java, itzg image and runner versions.
+- [ ] Demonstrate actual vanilla password dialog before upstream gameplay connection, including required configuration prerequisites.
+- [ ] Demonstrate cipher/compression/state synchronization and valid transition to any fast path (uncompressed synthetic splice passes; compression remains unverified).
+- [x] Verify runner handshake, credential transport, message format and command/response semantics against the pinned version (`/console`).
+- [ ] Demonstrate a verified lifecycle interface that can start a stopped Minecraft service, stop it persistently, and restart it gracefully without direct Java supervision or Docker socket access in Percycraft.
+
+### Gate
+
+Proceed once native authentication, encrypted transport, offline-mode Paper interoperability, and raw SSH forwarding have been demonstrated.
