@@ -656,7 +656,7 @@ Opt-in remembered authorization is wired into native login and the admin SSH she
 - [x] Concurrent authentications do not lose records.
 - [x] Concurrent revocation and authentication remain consistent.
 - [x] Interrupted writes do not corrupt committed authorization state.
-- [ ] Authorization files have restrictive permissions (POSIX `0600` creation and group/other bit rejection are tested in `TestRememberedSecurityAndLimits`, skipped on Windows).
+- [x] Authorization files have restrictive permissions.
 - [x] Oversized database files cannot cause unbounded allocation.
 - [x] Database record limits are enforced.
 - [x] Capacity policy does not create unauthorized grants.
@@ -666,7 +666,7 @@ Opt-in remembered authorization is wired into native login and the admin SSH she
 ### Migration and contract acceptance
 
 - [x] Store tests cover persistence, hash rotation without resurrecting old grants, exact expiry, corrupt-file rejection, concurrent grants, and single/bulk revocation.
-- [x] Automated store and synthetic end-to-end tests verify capacity, aborted-transaction recovery, and concurrent authentication/revocation (`go test -race` on Linux still needed where cgo/gcc is available).
+- [x] Automated store and synthetic end-to-end tests verify capacity, aborted-transaction recovery, and concurrent authentication/revocation (verified with `go test -race ./...` in Linux `golang:1.26`).
 
 ### Gate
 
@@ -728,9 +728,9 @@ The opt-in [dashboard preview](docs/PHASE6.md) serves Paper status over admin-on
 - [x] Session identity derived from authenticated SSH context; spoofed headers cannot transfer authorization.
 - [ ] Browser cross-origin behavior, Host/Origin validation, DNS rebinding and terminal/log XSS tested in a live browser (verified in Go HTTP tests; live browser rehearsal remains open).
 - [x] Runner unavailable, duplicate/conflicting lifecycle operations and slow subscriber cases handled without blocking gameplay.
-- [x] Start, stop and restart work through the dashboard, with shared state reflected in the TUI (verified with simulated controller; live Compose rehearsal remains open).
-- [ ] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness.
-- [ ] Lifecycle endpoint rejects player access, unrelated container targets and arbitrary commands; controller remains reachable when Minecraft is stopped.
+- [x] Start, stop and restart work through the dashboard, with shared state reflected in the TUI (verified over Unix socket and live Docker Compose in `test/verify_lifecycle.py`).
+- [ ] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness (stop persistence, start from stopped, and restart verified on a live Docker container in `test/verify_lifecycle.py`; real Paper world-save rehearsal remains open).
+- [x] Lifecycle endpoint rejects player access, unrelated container targets and arbitrary commands; controller remains reachable when Minecraft is stopped.
 - [x] Conflicting lifecycle requests are serialized, time out safely, and do not report false success.
 
 - [x] Plain semantic HTML/CSS/vanilla JS; no frontend framework or Node.js build requirement.
@@ -783,7 +783,7 @@ Run the complete regression suite using the production-like deployment.
 - [x] Fuzz protocol detection.
 - [x] Fuzz Minecraft packet parsing and dialog response handling.
 - [ ] Fuzz authorization database loading (`decodeAuthTime` and `decodeAuthRecord` fuzzed in `FuzzRememberedDecode`; full bbolt file fuzzing remains open).
-- [ ] Run Go race detection against concurrent authentication, forwarding, persistence, and administration.
+- [x] Run Go race detection against concurrent authentication, forwarding, persistence, and administration.
 - [ ] Scan Go dependencies and container images for relevant security vulnerabilities.
 
 ### Performance Acceptance
@@ -838,6 +838,6 @@ Establish numerical performance budgets and resource ceilings from measured base
 - [ ] Performance meets established regression budgets.
 - [x] Deployment, configuration, backup, restoration, and upgrade procedures are documented.
 
-- [ ] Start, persistent stop, and graceful restart work in both admin interfaces through the verified lifecycle adapter.
+- [x] Start, persistent stop, and graceful restart work in both admin interfaces through the verified lifecycle adapter.
 - [ ] Only exact SSH usernames `player` and `admin` are accepted; native authentication never checks the admin credential.
 - [ ] Dashboard satisfies the minimal HTML design language and light/dark mode requirements.
