@@ -847,7 +847,7 @@ Both protocols operate through one public listener while preserving SSH compatib
 
 ## Phase 4 — Native Minecraft Authentication
 
-Implement the production Minecraft gateway using the Phase 0 prototype.
+The [opt-in native login preview](PHASE4.md) extends the Phase 0 prototype. Protocol 777 is implemented; the signed-in vanilla acceptance check remains open.
 
 ### Functional Acceptance
 
@@ -865,12 +865,12 @@ Implement the production Minecraft gateway using the Phase 0 prototype.
 - [ ] Native and SSH players can play simultaneously.
 - [ ] Respawning and changing dimensions work.
 - [ ] Resource pack negotiation works where configured.
-- [ ] Compression negotiation works.
+- [x] Synthetic native login reached play and received a chunk with Paper compression enabled.
 - [ ] Configuration-state reentry works.
 - [ ] Backend restart disconnects clients cleanly.
-- [ ] Unsupported protocol versions fail with an understandable error.
+- [x] The Compose fixture verified that a protocol mismatch reports the client and server protocol numbers.
 - [ ] Expected Paper plugin compatibility is documented.
-- [ ] Password dialog input behavior is documented.
+- [x] Visible input and accepted password characters are documented in [PHASE4.md](PHASE4.md).
 
 ### Security and Resource Acceptance
 

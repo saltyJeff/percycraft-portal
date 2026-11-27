@@ -1,6 +1,6 @@
 # Phase 1: external Paper deployment preview
 
-`compose.external.yaml` runs a non-root, Java-free Percycraft SSH gateway and a pinned Paper 26.3 container. The default `Dockerfile` and `--server-path` mode remain available for rollback. The new mode only provides SSH gameplay and a basic `status`/`help`/`exit` TUI. The public listener answers vanilla server-list pings, but joining still requires an SSH gameplay tunnel. The admin dashboard and WebDAV are not available in this mode; the runner console is an [optional override](PHASE2.md). Paper runs offline; keep it and all plugin services private and do not grant operators to player identities.
+`compose.external.yaml` runs a non-root, Java-free Percycraft SSH gateway and a pinned Paper 26.3 container. The default `Dockerfile` and `--server-path` mode remain available for rollback. The new mode only provides SSH gameplay and a basic `status`/`help`/`exit` TUI. The public listener answers vanilla server-list pings. Joining requires an SSH gameplay tunnel unless you enable the [native login preview](PHASE4.md). The admin dashboard and WebDAV are not available in this mode; the runner console is an [optional override](PHASE2.md). Paper runs offline; keep it and all plugin services private and do not grant operators to player identities.
 
 ## Start a fresh disposable deployment
 
@@ -12,7 +12,7 @@ Only the SSH port is published. RCON, query, JMX, and the runner socket are disa
 
 ## Minecraft server-list ping
 
-Set `MOTD` in your Compose environment or `.env` file. The public ping uses Paper’s advertised MOTD and online/max counts, without player names. Results are cached for two seconds. If Paper is unavailable, the gateway shows the configured MOTD and reports zero online. Point a vanilla server-list entry at the public listener to see this status; use the SSH tunnel to join.
+Set `MOTD` in your Compose environment or `.env` file. The public ping uses Paper’s advertised MOTD and online/max counts, without player names. Results are cached for two seconds. If Paper is unavailable, the gateway shows the configured MOTD and reports zero online. Point a vanilla server-list entry at the public listener to see this status.
 
 ## Optional private bridge
 

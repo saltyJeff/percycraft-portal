@@ -1,0 +1,5 @@
+# Opt-in native Minecraft login preview (protocol 777).
+services:
+  percycraft:
+    environment:
+      NATIVE_LOGIN: 'true'

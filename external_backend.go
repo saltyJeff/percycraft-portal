@@ -166,6 +166,9 @@ func runExternalBackend() error {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
 	status := &externalStatus{backend: c.backend, motd: motd}
+	if err := configureNative(status, []byte(c.playerHash)); err != nil {
+		return err
+	}
 	lifecycle, err := loadLifecycleClient()
 	if err != nil {
 		return err

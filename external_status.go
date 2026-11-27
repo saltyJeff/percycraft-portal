@@ -91,22 +91,23 @@ func sendStatusFrame(w io.Writer, p []byte) error {
 	return err
 }
 
-func validStatusHandshake(b []byte) bool {
+func parseExternalHandshake(b []byte) (int32, uint32, bool) {
 	r := bytes.NewReader(b)
 	id, e := statusVarInt(r)
 	if e != nil || id != 0 {
-		return false
+		return 0, 0, false
 	}
-	if _, e = statusVarInt(r); e != nil {
-		return false
+	protocol, e := statusVarInt(r)
+	if e != nil {
+		return 0, 0, false
 	}
 	size, e := statusVarInt(r)
 	if e != nil || size > 255 || uint32(r.Len()) < size+3 {
-		return false
+		return 0, 0, false
 	}
 	_, _ = r.Seek(int64(size)+2, io.SeekCurrent)
 	state, e := statusVarInt(r)
-	return e == nil && state == 1 && r.Len() == 0
+	return int32(protocol), state, e == nil && r.Len() == 0
 }
 
 type publicStatus struct {
@@ -122,6 +123,7 @@ type externalStatus struct {
 	mu            sync.Mutex
 	expires       time.Time
 	payload       []byte
+	native        func(net.Conn, *bufio.Reader, int32)
 }
 
 func (s *externalStatus) response() []byte {
@@ -188,7 +190,18 @@ func (s *externalStatus) serve(c net.Conn, r *bufio.Reader) {
 		return
 	}
 	b, err := statusFrame(r, 512)
-	if err != nil || !validStatusHandshake(b) {
+	if err != nil {
+		return
+	}
+	protocol, state, ok := parseExternalHandshake(b)
+	if !ok {
+		return
+	}
+	if state == 2 && s.native != nil {
+		s.native(c, r, protocol)
+		return
+	}
+	if state != 1 {
 		return
 	}
 	b, err = statusFrame(r, 9)
