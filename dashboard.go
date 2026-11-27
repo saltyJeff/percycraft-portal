@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html/template"
 	"io"
 	"net"
 	"net/http"
@@ -125,20 +124,6 @@ func (d *dashboard) forward(ch ssh.NewChannel, owner context.Context, closeTrans
 	<-ended
 }
 
-const dashboardNav = `{{define "nav"}}<nav aria-label="Administration"><a href="/" {{if eq .Tab "status"}}aria-current="page"{{end}}>Status</a> <a href="/console" {{if eq .Tab "console"}}aria-current="page"{{end}}>Console</a> <a href="/authorizations" {{if eq .Tab "accounts"}}aria-current="page"{{end}}>Remembered Players</a></nav>{{end}}`
-
-var dashboardPage = template.Must(template.New("dashboard").Parse(dashboardNav + `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Percycraft admin</title>
-<link rel="stylesheet" href="/dashboard.css"><main><h1>Percycraft administration</h1>{{template "nav" .}}
-{{if eq .Tab "status"}}<section id="paper-status"><h2>Status</h2><dl><dt>Paper</dt><dd id="paper-reachable">{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd id="paper-players">{{.Online}} / {{.Max}}</dd><dt>Observed Paper uptime</dt><dd id="paper-uptime">{{.Uptime}}</dd>{{if .Lifecycle}}<dt>Paper container uptime</dt><dd id="container-uptime">Unknown</dd>{{end}}</dl><p>Observed uptime measures how long Paper has been reachable since the gateway began checking.</p></section>
-<section id="portal-diagnostics"><h2>Portal diagnostics</h2><dl><dt>Portal uptime</dt><dd id="diag-uptime">{{.DiagUptime}}</dd><dt>Active SSH connections</dt><dd id="diag-ssh">{{.Diagnostics.ActiveSSHConnections}}</dd><dt>Active native gameplay</dt><dd id="diag-gameplay">{{.Diagnostics.ActiveGameplayConnections}}</dd><dt>Pending detections / logins</dt><dd id="diag-pending">{{.Diagnostics.PendingDetections}} / {{.Diagnostics.PendingAuthentications}}</dd><dt>Rejected connections / logins</dt><dd id="diag-rejected">{{.Diagnostics.RejectedConnections}} / {{.Diagnostics.RejectedAuthentications}}</dd><dt>Runner</dt><dd id="diag-runner">{{if not .Diagnostics.RunnerConfigured}}Not configured{{else if .Diagnostics.RunnerConnected}}Connected{{else}}Disconnected{{end}}</dd><dt>Portal memory (Alloc / Sys)</dt><dd id="diag-memory">{{.DiagMemory}}</dd><dt>Goroutines</dt><dd id="diag-goroutines">{{.Diagnostics.Goroutines}}</dd></dl></section>{{end}}
-{{if eq .Tab "console"}}{{if .Console}}<section><h2>Console</h2><p>Runner: {{if .Console.Online}}Connected{{else}}Disconnected{{end}}. A successful send does not confirm execution.</p>
-<p id="console-connection" role="status">Live console not connected.</p><pre id="console-lines">{{range .Console.Lines}}{{.}}{{"\n"}}{{end}}</pre>
-<p id="command-result" role="status"></p><form id="command-form" method="post" action="/api/console/command"><label for="command">Command</label> <input id="command" name="command" required maxlength="1024" {{if not .Console.Online}}disabled{{end}}> <button {{if not .Console.Online}}disabled{{end}}>Send</button></form></section>{{else}}<p>Console runner not configured.</p>{{end}}{{end}}
-{{if eq .Tab "status"}}{{if .Lifecycle}}<section><h2>Lifecycle</h2><p id="lifecycle-status" role="status">Reading lifecycle state…</p>
-<form id="lifecycle-form" method="post"><button formaction="/api/lifecycle/start" disabled>Start</button> <button formaction="/api/lifecycle/stop" disabled>Stop</button> <button formaction="/api/lifecycle/restart" disabled>Restart</button></form></section>{{else}}<p>Start, stop, and restart need the Linux lifecycle controller.</p>{{end}}{{end}}
-<script src="/dashboard.js" defer></script></main></html>`))
-
 func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -204,5 +189,5 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		page.Tab, page.Console = "console", d.consoleHistory()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = dashboardPage.Execute(w, page)
+	_ = dashboardTemplates.ExecuteTemplate(w, "dashboard", page)
 }

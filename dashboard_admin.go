@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"html/template"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -23,15 +22,6 @@ func (d *dashboard) consoleHistory() *dashboardConsole {
 	lines, online := d.runner.history(40)
 	return &dashboardConsole{online, lines}
 }
-
-var dashboardAccountsPage = template.Must(template.New("accounts").Parse(dashboardNav + `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Remembered accounts</title>
-<link rel="stylesheet" href="/dashboard.css"><main><h1>Percycraft administration</h1>{{template "nav" .}}<h2>Remembered Players</h2>
-{{if .Entries}}<table><thead><tr><th>ID</th><th>Username</th><th>UUID</th><th>Last password login (UTC)</th><th>Action</th></tr></thead><tbody>
-{{range .Entries}}<tr><td>{{.ID}}</td><td>{{if .Username}}{{.Username}}{{else}}(unknown){{end}}</td><td>{{.UUID}}</td><td>{{.At.Format "2006-01-02 15:04:05"}}</td><td><form method="post" action="/api/authorizations/revoke"><input type="hidden" name="id" value="{{.ID}}"><button aria-label="Revoke account {{.ID}}">Revoke</button></form></td></tr>{{end}}
-</tbody></table><form method="post" action="/api/authorizations/revoke-all"><label><input type="checkbox" name="confirm" value="yes" required> Confirm revocation for every account</label> <button>Revoke all</button></form>
-{{else}}<p>No remembered accounts.</p>{{end}}
-</main></html>`))
 
 func dashboardField(w http.ResponseWriter, r *http.Request, key string) (string, bool) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -123,7 +113,7 @@ func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 			_ = json.NewEncoder(w).Encode(entries)
 		} else {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_ = dashboardAccountsPage.Execute(w, struct {
+			_ = dashboardTemplates.ExecuteTemplate(w, "accounts", struct {
 				Tab     string
 				Entries []rememberedEntry
 			}{"accounts", entries})

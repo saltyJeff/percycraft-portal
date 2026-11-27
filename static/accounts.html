@@ -1,0 +1,46 @@
+{{define "accounts"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Remembered accounts</title>
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<main>
+<h1>Percycraft administration</h1>
+{{template "nav" .}}
+<h2>Remembered Players</h2>
+{{if .Entries}}
+<table>
+  <thead>
+    <tr><th>ID</th><th>Username</th><th>UUID</th><th>Last password login (UTC)</th><th>Action</th></tr>
+  </thead>
+  <tbody>
+    {{range .Entries}}
+    <tr>
+      <td>{{.ID}}</td>
+      <td>{{if .Username}}{{.Username}}{{else}}(unknown){{end}}</td>
+      <td>{{.UUID}}</td>
+      <td>{{.At.Format "2006-01-02 15:04:05"}}</td>
+      <td>
+        <form method="post" action="/api/authorizations/revoke">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <button aria-label="Revoke account {{.ID}}">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+<form method="post" action="/api/authorizations/revoke-all">
+  <label><input type="checkbox" name="confirm" value="yes" required> Confirm revocation for every account</label>
+  <button>Revoke all</button>
+</form>
+{{else}}
+<p>No remembered accounts.</p>
+{{end}}
+</main>
+</body>
+</html>{{end}}

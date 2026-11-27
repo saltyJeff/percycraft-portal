@@ -1,15 +1,21 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
 	"runtime"
 	"time"
 )
+
+//go:embed static/dashboard.html static/accounts.html
+var dashboardTemplateFS embed.FS
+
+var dashboardTemplates = template.Must(template.ParseFS(dashboardTemplateFS, "static/dashboard.html", "static/accounts.html"))
 
 type dashboardDiagnostics struct {
 	UptimeSeconds             int64  `json:"uptime_seconds"`
