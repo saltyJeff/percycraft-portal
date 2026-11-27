@@ -21,7 +21,7 @@ The security model is a password-protected perimeter for a trusted private commu
 External traffic must be encrypted, privileged interfaces must remain isolated, and all network-facing components must enforce bounded resource consumption.
 
 
-**Handoff status:** Phase 0 is in progress. See [the Phase 0 evidence and reproduction steps](test/phase0/README.md) for the pinned fixture, test results and remaining gaps. The gate is not passed; the production application is unchanged.
+**Handoff status:** Phase 0 is in progress; the production application is unchanged. Synthetic native login and Paper interoperability were demonstrated with compression disabled. The [Phase 0 runbook](test/phase0/README.md) records the pinned versions and evidence. Next: run the updated same-backend SSH integration after Minecraft EULA acceptance and use a signed-in vanilla 26.3 client to verify live login and the dialog. Vanilla gameplay, compression, the restricted lifecycle controller, and the real-world data migration assessment remain open. Do not begin Phase 1 on the strength of the synthetic tests alone.
 
 ### Testing workflow simplifications
 
@@ -89,7 +89,7 @@ services:
       SSH_HOST_KEY_PATH: "/data/ssh_host_key"
 
       MC_ADDRESS: "127.0.0.1:25566"
-      MC_CONSOLE_URL: "ws://127.0.0.1:8081/websocket"
+      MC_CONSOLE_URL: "ws://127.0.0.1:8081/console"
       MC_CONSOLE_PASSWORD_FILE: "/run/secrets/console_password"
 
       ADMIN_HTTP_ENABLED: "true"
@@ -124,6 +124,7 @@ services:
 
       WEBSOCKET_CONSOLE: "true"
       WEBSOCKET_ADDRESS: "127.0.0.1:8081"
+      WEBSOCKET_ALLOWED_ORIGINS: "http://127.0.0.1:8081"
       WEBSOCKET_PASSWORD: "${CONSOLE_PASSWORD}"
 
     volumes:
@@ -651,7 +652,7 @@ Evaluate go-mc26 and compatible Go protocol libraries.
 - [x] Establish an offline-mode Paper backend session.
 - [x] Complete login and join the world through the prototype with a synthetic frontend.
 - [ ] Demonstrate movement, chunk loading, and basic interactions.
-- [ ] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend.
+- [ ] Demonstrate raw SSH gameplay forwarding to the same offline-mode backend (fixture test added; needs an EULA-authorized run).
 - [x] Identify required packet transformations and protocol state synchronization for the uncompressed 26.3 prototype; compression and reconfiguration still need verification.
 - [ ] Determine existing player data migration requirements.
 
@@ -671,7 +672,7 @@ Evaluate go-mc26 and compatible Go protocol libraries.
 - [x] Pin exact Minecraft 26.x protocol, Paper, Java, itzg image and runner versions.
 - [ ] Demonstrate actual vanilla password dialog before upstream gameplay connection, including required configuration prerequisites.
 - [ ] Demonstrate cipher/compression/state synchronization and valid transition to any fast path (uncompressed synthetic splice passes; compression remains unverified).
-- [x] Verify runner handshake, credential transport, message format and command/response semantics against pinned version (`/console`, not the illustrative `/websocket`).
+- [x] Verify runner handshake, credential transport, message format and command/response semantics against the pinned version (`/console`).
 - [ ] Demonstrate a verified lifecycle interface that can start a stopped Minecraft service, stop it persistently, and restart it gracefully without direct Java supervision or Docker socket access in Percycraft.
 
 ### Gate

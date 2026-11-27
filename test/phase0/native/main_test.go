@@ -1,0 +1,212 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/binary"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mj41/go-mc26/data/packetid"
+	"github.com/mj41/go-mc26/data/version"
+	"github.com/mj41/go-mc26/net/CFB8"
+	pk "github.com/mj41/go-mc26/net/packet"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestEncryptedDialogExchange(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	password := "test"
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		accountOK bool
+		password  string
+		replay    bool
+		want      string
+		paper     bool
+	}{
+		{"valid", true, password, false, "encrypted password accepted", false},
+		{"wrong-password", true, "wrong", false, "password rejected", false},
+		{"wrong-action", true, password, true, "password rejected", false},
+		{"cancelled", true, "", false, "", false},
+		{"unverified", false, password, false, "", false},
+		{"fixture-paper", true, password, false, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var next handoff
+			backendCalled := false
+			if tc.paper {
+				if os.Getenv("PHASE0_PROBE_PAPER") != "1" {
+					t.Skip("requires the disposable Paper fixture")
+				}
+				next = paperHandoff
+			} else if tc.want != "encrypted password accepted" {
+				next = func(net.Conn, *bufio.Reader, io.Writer, string, [16]byte, raw) error {
+					backendCalled = true
+					return errors.New("backend called without authorization")
+				}
+			}
+			c, s := net.Pipe()
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(12 * time.Second))
+			secret := []byte("abcdefghijklmnop")
+			done := make(chan error, 1)
+			go func() {
+				done <- probe(s, key, hash, func(_ context.Context, name, hash string) ([16]byte, error) {
+					pub, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+					if name != "Phase0Player" || hash != serverHash(secret, pub) || !tc.accountOK {
+						return [16]byte{}, loginFailure
+					}
+					return [16]byte{1}, nil
+				}, next)
+			}()
+			write := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(send(c, 0, pk.VarInt(version.ProtocolVersion), pk.String("localhost"), pk.UnsignedShort(25570), pk.VarInt(2)))
+			write(send(c, packetid.ServerboundLoginHello, pk.String("Phase0Player"), raw(make([]byte, 16))))
+			r := bufio.NewReader(c)
+			id, p, err := readPacket(r, 1024)
+			if err != nil || id != int(packetid.ClientboundLoginHello) {
+				t.Fatalf("expected encryption request, got %d, %v", id, err)
+			}
+			_, err = field(p, 0)
+			write(err)
+			pub, err := field(p, 512)
+			write(err)
+			token, err := field(p, 32)
+			write(err)
+			flag, err := p.ReadByte()
+			if err != nil || flag != 1 || p.Len() != 0 {
+				t.Fatal("expected online verification flag")
+			}
+			parsed, err := x509.ParsePKIXPublicKey(pub)
+			write(err)
+			enc := func(v []byte) pk.ByteArray {
+				out, err := rsa.EncryptPKCS1v15(rand.Reader, parsed.(*rsa.PublicKey), v)
+				write(err)
+				return out
+			}
+			write(send(c, packetid.ServerboundLoginKey, enc(secret), enc(token)))
+			block, err := aes.NewCipher(secret)
+			write(err)
+			in := bufio.NewReader(cipher.StreamReader{S: CFB8.NewCFB8Decrypt(block, secret), R: r})
+			out := &cipher.StreamWriter{S: CFB8.NewCFB8Encrypt(block, secret), W: c}
+			id, p, err = readPacket(in, 1024)
+			if !tc.accountOK {
+				if !errors.Is(err, io.EOF) || !errors.Is(<-done, loginFailure) || backendCalled {
+					t.Fatal("unverified account was not disconnected")
+				}
+				return
+			}
+			if err != nil || id != int(packetid.ClientboundLoginLoginFinished) {
+				t.Fatalf("expected encrypted login finish: %v", err)
+			}
+			uuid := make([]byte, 16)
+			_, err = p.Read(uuid)
+			write(err)
+			wantUUID := [16]byte{1}
+			if next != nil {
+				wantUUID = offlineUUID("Phase0Player")
+			}
+			if [16]byte(uuid) != wantUUID {
+				t.Fatal("unexpected frontend profile UUID")
+			}
+			write(send(out, packetid.ServerboundLoginLoginAcknowledged))
+			id, p, err = readPacket(in, 2048)
+			if err != nil || id != int(packetid.ClientboundConfigurationShowDialog) {
+				t.Fatalf("expected encrypted dialog: %v", err)
+			}
+			if tc.name == "cancelled" {
+				_ = c.Close()
+				if !errors.Is(<-done, io.EOF) || backendCalled {
+					t.Fatal("disconnecting at the dialog did not abort before backend handoff")
+				}
+				return
+			}
+			body, err := io.ReadAll(p)
+			write(err)
+			_, action, ok := strings.Cut(string(body), "percycraft:probe/")
+			if !ok || len(action) < 32 {
+				t.Fatal("missing action nonce")
+			}
+			action = "percycraft:probe/" + action[:32]
+			if tc.replay {
+				action = "percycraft:probe/previous"
+			}
+			payload := append([]byte{10, 8, 0, 8}, "password"...)
+			payload = binary.BigEndian.AppendUint16(payload, uint16(len(tc.password)))
+			payload = append(payload, tc.password...)
+			payload = append(payload, 0)
+			write(send(out, packetid.ServerboundConfigurationCustomClickAction, pk.String(action), pk.ByteArray(payload)))
+			id, p, err = readPacket(in, 1024)
+			if tc.paper {
+				if err != nil || id != int(packetid.ClientboundConfigurationClearDialog) {
+					t.Fatalf("expected clear dialog, got %d, %v", id, err)
+				}
+				waitForPaperPlay(t, in, out)
+				_ = c.Close()
+				<-done
+				return
+			}
+			if err != nil || id != int(packetid.ClientboundConfigurationDisconnect) {
+				t.Fatalf("expected encrypted result: %v", err)
+			}
+			body, err = io.ReadAll(p)
+			write(err)
+			if !strings.Contains(string(body), tc.want) {
+				t.Fatal("unexpected password result")
+			}
+			write(<-done)
+			if backendCalled {
+				t.Fatal("backend called without authorization")
+			}
+		})
+	}
+}
+
+func FuzzDialogResponse(f *testing.F) {
+	const action = "a:b"
+	f.Add([]byte{3, 'a', ':', 'b', 16, 10, 8, 0, 8, 'p', 'a', 's', 's', 'w', 'o', 'r', 'd', 0, 1, 'x', 0})
+	f.Add([]byte{3, 'a', ':', 'b', 0xff, 0xff, 0xff, 0xff, 7})
+	f.Fuzz(func(t *testing.T, wire []byte) {
+		r := bytes.NewReader(wire)
+		password, err := passwordResponse(r, action)
+		if err == nil && (len(password) < 1 || len(password) > 72 || r.Len() != 0) {
+			t.Fatal("accepted a response outside the probe bounds")
+		}
+	})
+}
+
+func FuzzFrame(f *testing.F) {
+	for _, seed := range [][]byte{{1, 0}, {0x80, 0x80, 0x80, 0x80, 8}, {0xff, 7}, {0}, {3, 0, 2, 1}} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, wire []byte) {
+		_, p, err := readPacket(bufio.NewReader(strings.NewReader(string(wire))), 1024)
+		if err == nil && (p == nil || p.Len() > 1023) {
+			t.Fatal("frame length exceeded bound")
+		}
+	})
+}

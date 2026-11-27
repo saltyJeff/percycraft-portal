@@ -1,0 +1,32 @@
+# Disposable feasibility fixture, not the Percycraft deployment.
+services:
+  namespace:
+    image: alpine@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+    command: [sleep, infinity]
+  minecraft:
+    image: itzg/minecraft-server:java25@sha256:11a4faa1439bc782c062e7bb882d2c8ce89ae7b5dbdd503bbfad82ac16d976c0
+    network_mode: service:namespace
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      EULA: ${PHASE0_EULA:?Set PHASE0_EULA=TRUE only if you accept the Minecraft EULA}
+      TYPE: PAPER
+      VERSION: '26.3'
+      PAPER_BUILD: '263'
+      ONLINE_MODE: 'FALSE'
+      SERVER_IP: 127.0.0.1
+      # Match legacy SSH's fixed forwarding destination in this fixture only.
+      SERVER_PORT: '25565'
+      ENABLE_RCON: 'FALSE'
+      WEBSOCKET_CONSOLE: 'TRUE'
+      WEBSOCKET_ADDRESS: 127.0.0.1:8081
+      WEBSOCKET_ALLOWED_ORIGINS: http://127.0.0.1:8081
+      WEBSOCKET_PASSWORD: ${PHASE0_RUNNER_PASSWORD:?Set a disposable runner password}
+      NETWORK_COMPRESSION_THRESHOLD: '-1'
+      MEMORY: 1G
+      VIEW_DISTANCE: '4'
+      SIMULATION_DISTANCE: '4'
+    volumes:
+      - world:/data
+volumes:
+  world:
