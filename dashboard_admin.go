@@ -64,6 +64,9 @@ func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 	case "GET /dashboard.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(dashboardJS)
+	case "GET /api/diagnostics":
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(d.diagnosticsSnapshot())
 	case "GET /api/console/events":
 		d.serveConsoleEvents(w, r)
 	case "GET /api/lifecycle/status":

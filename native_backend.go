@@ -38,8 +38,15 @@ func configureNative(ctx context.Context, status *externalStatus, hash []byte) e
 		select {
 		case gameplay <- struct{}{}:
 			defer func() { <-gameplay }()
+			if status.stats != nil {
+				status.stats.activeGameplay.Add(1)
+				defer status.stats.activeGameplay.Add(-1)
+			}
 			return paper(c, in, out, name, id, settings, skin)
 		default:
+			if status.stats != nil {
+				status.stats.rejectedConnections.Add(1)
+			}
 			return nativeDisconnect(c, out, "Native gameplay is at capacity.")
 		}
 	}
@@ -61,7 +68,25 @@ func configureNative(ctx context.Context, status *externalStatus, hash []byte) e
 		return true
 	}
 	status.native = func(c net.Conn, r *bufio.Reader, protocol int32) {
-		_ = nativeLogin(ctx, c, r, protocol, key, hash, verifyAccount, join, slots, allow, status.remembered)
+		joined := false
+		if status.stats != nil {
+			status.stats.pendingAuths.Add(1)
+			defer func() {
+				if !joined {
+					status.stats.pendingAuths.Add(-1)
+				}
+			}()
+		}
+		wrappedJoin := func(c net.Conn, in *bufio.Reader, out io.Writer, name string, id [16]byte, settings raw, skin nativeSkin) error {
+			if status.stats != nil && !joined {
+				joined = true
+				status.stats.pendingAuths.Add(-1)
+			}
+			return join(c, in, out, name, id, settings, skin)
+		}
+		if err := nativeLogin(ctx, c, r, protocol, key, hash, verifyAccount, wrappedJoin, slots, allow, status.remembered); err != nil && status.stats != nil && !joined {
+			status.stats.rejectedAuths.Add(1)
+		}
 	}
 	return nil
 }

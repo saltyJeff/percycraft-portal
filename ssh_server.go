@@ -294,8 +294,15 @@ func serveSSH(ctx context.Context, address, backend, keyPath, playerHash, adminH
 			select {
 			case workers <- struct{}{}:
 				defer func() { <-workers }()
-				return verify(c, pass)
+				perms, err := verify(c, pass)
+				if err != nil && status != nil && status.stats != nil {
+					status.stats.rejectedAuths.Add(1)
+				}
+				return perms, err
 			default:
+				if status != nil && status.stats != nil {
+					status.stats.rejectedAuths.Add(1)
+				}
 				return nil, fmt.Errorf("authentication busy")
 			}
 		}
@@ -343,7 +350,13 @@ func serveSSHListener(ctx context.Context, listener net.Listener, config *ssh.Se
 				var conn net.Conn = nConn
 				if status != nil {
 					r := bufio.NewReaderSize(nConn, 512)
+					if status.stats != nil {
+						status.stats.pendingDetections.Add(1)
+					}
 					isSSH, err := detectExternal(nConn, r)
+					if status.stats != nil {
+						status.stats.pendingDetections.Add(-1)
+					}
 					if err != nil {
 						return
 					}
@@ -360,10 +373,17 @@ func serveSSHListener(ctx context.Context, listener net.Listener, config *ssh.Se
 				var dash *dashboard
 				if status != nil {
 					remembered, dash = status.remembered, status.dashboard
+					if status.stats != nil {
+						status.stats.activeSSH.Add(1)
+						defer status.stats.activeSSH.Add(-1)
+					}
 				}
 				handleSSHConnection(conn, config, port, backend, runner, lifecycle, remembered, dash)
 			})
 		default:
+			if status != nil && status.stats != nil {
+				status.stats.rejectedConnections.Add(1)
+			}
 			_ = nConn.Close()
 		}
 	}

@@ -684,65 +684,65 @@ The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SS
 - [x] Dashboard can dispatch lifecycle operations and report pending and observed state through a simulated controller.
 - [ ] Verify browser console and lifecycle operations with real Paper and the Linux host controller.
 - [x] Dashboard lists remembered accounts and supports individual and confirmed bulk revocation in handler tests.
-- [ ] TUI and dashboard share administration state.
-- [ ] TUI and dashboard share the runner WebSocket connection.
-- [ ] Multiple authorized dashboard sessions operate independently.
-- [ ] Basic Percycraft operational statistics are available.
-- [ ] Disabling the dashboard leaves SSH gameplay and TUI functional.
+- [x] TUI and dashboard share administration state.
+- [x] TUI and dashboard share the runner WebSocket connection.
+- [x] Multiple authorized dashboard sessions operate independently.
+- [x] Basic Percycraft operational statistics are available.
+- [x] Disabling the dashboard leaves SSH gameplay and TUI functional.
 
 ### Security Acceptance
 
-- [ ] Player SSH credentials cannot open dashboard forwarding channels.
-- [ ] No dashboard TCP listener exists outside authorized SSH channels.
-- [ ] Raw runner forwarding is unavailable to both player and administrator sessions.
-- [ ] HTTP requests without valid dashboard authorization cannot access privileged operations.
-- [ ] Closing SSH terminates associated HTTP connections and streams.
-- [ ] Administrative mutations require valid CSRF protection.
-- [ ] Cross-origin administrative requests are rejected.
-- [ ] Unauthorized WebSocket origins are rejected.
-- [ ] Unexpected Host headers are rejected.
-- [ ] DNS rebinding attempts are rejected.
-- [ ] GET requests cannot trigger administrative mutations.
-- [ ] Console output containing HTML or JavaScript remains inert.
-- [ ] Content Security Policy is enforced.
-- [ ] Unauthorized framing is prevented.
-- [ ] Runner credentials are absent from frontend assets and browser requests.
-- [ ] Administrative audit records contain no authentication secrets.
+- [x] Player SSH credentials cannot open dashboard forwarding channels.
+- [x] No dashboard TCP listener exists outside authorized SSH channels.
+- [x] Raw runner forwarding is unavailable to both player and administrator sessions.
+- [x] HTTP requests without valid dashboard authorization cannot access privileged operations.
+- [x] Closing SSH terminates associated HTTP connections and streams.
+- [x] Administrative mutations require valid CSRF protection.
+- [x] Cross-origin administrative requests are rejected.
+- [ ] Unauthorized WebSocket origins are rejected (dashboard uses SSE only; no inbound WebSocket server).
+- [x] Unexpected Host headers are rejected.
+- [x] DNS rebinding attempts are rejected.
+- [x] GET requests cannot trigger administrative mutations.
+- [x] Console output containing HTML or JavaScript remains inert.
+- [x] Content Security Policy is enforced.
+- [x] Unauthorized framing is prevented.
+- [x] Runner credentials are absent from frontend assets and browser requests.
+- [x] Administrative audit records contain no authentication secrets.
 - [x] The runbook documents that local clients with access to the forwarding port inherit admin access.
 
 ### Resource Acceptance
 
-- [ ] Oversized HTTP headers are rejected.
-- [ ] Oversized request bodies are rejected.
-- [ ] Slow HTTP headers trigger deadlines.
-- [ ] Excessive HTTP connections are rejected.
-- [ ] Excessive streaming subscriptions are rejected.
-- [ ] Slow streaming consumers remain within subscriber buffer budgets.
-- [ ] Slow clients cannot block other administrative sessions.
-- [ ] SSH session termination releases associated HTTP resources.
+- [x] Oversized HTTP headers are rejected.
+- [x] Oversized request bodies are rejected.
+- [x] Slow HTTP headers trigger deadlines.
+- [x] Excessive HTTP connections are rejected.
+- [x] Excessive streaming subscriptions are rejected.
+- [x] Slow streaming consumers remain within subscriber buffer budgets.
+- [x] Slow clients cannot block other administrative sessions.
+- [x] SSH session termination releases associated HTTP resources.
 
 
 ### Migration and contract acceptance
 
-- [ ] Channel-backed net.Conn read/write deadlines actually unblock stalled I/O; accept queue bounded.
-- [ ] Session identity derived from authenticated SSH context; spoofed headers cannot transfer authorization.
-- [ ] Browser cross-origin behavior, Host/Origin validation, DNS rebinding and terminal/log XSS tested.
-- [ ] Runner unavailable, duplicate/conflicting lifecycle operations and slow subscriber cases handled without blocking gameplay.
-- [ ] Start, stop and restart work through the dashboard, with shared state reflected in the TUI.
+- [x] Channel-backed net.Conn read/write deadlines actually unblock stalled I/O; accept queue bounded.
+- [x] Session identity derived from authenticated SSH context; spoofed headers cannot transfer authorization.
+- [ ] Browser cross-origin behavior, Host/Origin validation, DNS rebinding and terminal/log XSS tested in a live browser (verified in Go HTTP tests; live browser rehearsal remains open).
+- [x] Runner unavailable, duplicate/conflicting lifecycle operations and slow subscriber cases handled without blocking gameplay.
+- [x] Start, stop and restart work through the dashboard, with shared state reflected in the TUI (verified with simulated controller; live Compose rehearsal remains open).
 - [ ] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness.
 - [ ] Lifecycle endpoint rejects player access, unrelated container targets and arbitrary commands; controller remains reachable when Minecraft is stopped.
-- [ ] Conflicting lifecycle requests are serialized, time out safely, and do not report false success.
+- [x] Conflicting lifecycle requests are serialized, time out safely, and do not report false success.
 
-- [ ] Plain semantic HTML/CSS/vanilla JS; no frontend framework or Node.js build requirement.
-- [ ] All assets embedded; browser makes no external requests.
+- [x] Plain semantic HTML/CSS/vanilla JS; no frontend framework or Node.js build requirement.
+- [x] All assets embedded; browser makes no external requests.
 - [ ] Light and dark modes respect system preference and maintain readable contrast.
 - [ ] No gradients, flashing, decorative animation or excessive highlights; status is not conveyed by color alone.
 - [ ] Live updates preserve focus, typing, layout and scroll position without reloading.
-- [ ] Browser and server console history remain bounded; autoscroll respects reader position.
+- [x] Browser and server console history remain bounded; autoscroll respects reader position.
 - [ ] SSE/polling reconnects with bounded backoff and clearly indicates stale data.
-- [ ] Lifecycle pending states disable conflicting controls; stop/restart/bulk revocation require confirmation.
+- [x] Lifecycle pending states disable conflicting controls; stop/restart/bulk revocation require confirmation.
 - [ ] Dashboard remains usable on narrow screens and all operations are keyboard accessible.
-- [ ] Untrusted console output stays inert; embedded assets comply with restrictive CSP.
+- [x] Untrusted console output stays inert; embedded assets comply with restrictive CSP.
 
 ### Gate
 

@@ -71,6 +71,7 @@ function durationLabel(seconds) {
 }
 
 if (document.getElementById("paper-status")) {
+    const formatMiB = bytes => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
     const pollPaper = async () => {
         try {
             const response = await fetch("/api/status", {signal: AbortSignal.timeout(5000)});
@@ -83,6 +84,22 @@ if (document.getElementById("paper-status")) {
             document.getElementById("paper-reachable").textContent = "Status unavailable";
             document.getElementById("paper-players").textContent = "Unknown";
             document.getElementById("paper-uptime").textContent = "Unknown";
+        }
+        try {
+            const response = await fetch("/api/diagnostics", {signal: AbortSignal.timeout(5000)});
+            if (!response.ok) throw new Error("Diagnostics unavailable");
+            const diag = await response.json();
+            document.getElementById("diag-uptime").textContent = durationLabel(diag.uptime_seconds);
+            document.getElementById("diag-ssh").textContent = String(diag.active_ssh_connections);
+            document.getElementById("diag-gameplay").textContent = String(diag.active_gameplay_connections);
+            document.getElementById("diag-pending").textContent = `${diag.pending_detections} / ${diag.pending_authentications}`;
+            document.getElementById("diag-rejected").textContent = `${diag.rejected_connections} / ${diag.rejected_authentications}`;
+            document.getElementById("diag-runner").textContent = !diag.runner_configured ? "Not configured" :
+                diag.runner_connected ? "Connected" : "Disconnected";
+            document.getElementById("diag-memory").textContent = `${formatMiB(diag.memory_alloc_bytes)} / ${formatMiB(diag.memory_sys_bytes)}`;
+            document.getElementById("diag-goroutines").textContent = String(diag.goroutines);
+        } catch {
+            document.getElementById("diag-uptime").textContent = "Unavailable";
         }
         window.setTimeout(pollPaper, 5000);
     };

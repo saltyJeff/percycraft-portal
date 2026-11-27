@@ -7,8 +7,51 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"time"
 )
+
+type dashboardDiagnostics struct {
+	UptimeSeconds             int64  `json:"uptime_seconds"`
+	ActiveSSHConnections      int64  `json:"active_ssh_connections"`
+	ActiveGameplayConnections int64  `json:"active_gameplay_connections"`
+	PendingDetections         int64  `json:"pending_detections"`
+	PendingAuthentications    int64  `json:"pending_authentications"`
+	RejectedConnections       int64  `json:"rejected_connections"`
+	RejectedAuthentications   int64  `json:"rejected_authentications"`
+	RunnerConfigured          bool   `json:"runner_configured"`
+	RunnerConnected           bool   `json:"runner_connected"`
+	MemoryAllocBytes          uint64 `json:"memory_alloc_bytes"`
+	MemorySysBytes            uint64 `json:"memory_sys_bytes"`
+	Goroutines                int    `json:"goroutines"`
+}
+
+func (d *dashboard) diagnosticsSnapshot() dashboardDiagnostics {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	diag := dashboardDiagnostics{
+		RunnerConfigured: d.runner != nil,
+		MemoryAllocBytes: mem.Alloc,
+		MemorySysBytes:   mem.Sys,
+		Goroutines:       runtime.NumGoroutine(),
+	}
+	if d.runner != nil {
+		_, diag.RunnerConnected = d.runner.history(0)
+	}
+	if d.status != nil && d.status.stats != nil {
+		s := d.status.stats
+		if !s.startedAt.IsZero() {
+			diag.UptimeSeconds = int64(time.Since(s.startedAt) / time.Second)
+		}
+		diag.ActiveSSHConnections = s.activeSSH.Load()
+		diag.ActiveGameplayConnections = s.activeGameplay.Load()
+		diag.PendingDetections = s.pendingDetections.Load()
+		diag.PendingAuthentications = s.pendingAuths.Load()
+		diag.RejectedConnections = s.rejectedConnections.Load()
+		diag.RejectedAuthentications = s.rejectedAuths.Load()
+	}
+	return diag
+}
 
 //go:embed static/dashboard.js
 var dashboardJS []byte

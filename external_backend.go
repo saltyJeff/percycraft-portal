@@ -169,7 +169,7 @@ func runExternalBackend() error {
 	if len(motd) > 4096 {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
-	status := &externalStatus{backend: c.backend, motd: motd}
+	status := &externalStatus{backend: c.backend, motd: motd, stats: newPortalStats()}
 	period, err := authPeriod(os.Getenv("AUTH_REFRESH_PERIOD"))
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -118,6 +119,20 @@ type publicStatus struct {
 		Max    int `json:"max"`
 	} `json:"players"`
 }
+type portalStats struct {
+	startedAt           time.Time
+	activeSSH           atomic.Int64
+	activeGameplay      atomic.Int64
+	pendingDetections   atomic.Int64
+	pendingAuths        atomic.Int64
+	rejectedConnections atomic.Int64
+	rejectedAuths       atomic.Int64
+}
+
+func newPortalStats() *portalStats {
+	return &portalStats{startedAt: time.Now()}
+}
+
 type externalStatus struct {
 	backend, motd  string
 	mu             sync.Mutex
@@ -128,6 +143,7 @@ type externalStatus struct {
 	dashboard      *dashboard
 	native         func(net.Conn, *bufio.Reader, int32)
 	remembered     *rememberedAuth
+	stats          *portalStats
 }
 
 func (s *externalStatus) response() []byte {
