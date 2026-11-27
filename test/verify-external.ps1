@@ -1,4 +1,4 @@
-param([switch]$AcceptMinecraftEula)
+param([switch]$AcceptMinecraftEula, [switch]$Bridge)
 $ErrorActionPreference = 'Stop'
 if (!$AcceptMinecraftEula) { throw 'Pass -AcceptMinecraftEula only if you accept https://aka.ms/MinecraftEULA' }
 
@@ -30,6 +30,33 @@ function Get-PortalKey {
     throw 'Phase 1 SSH host key was not available'
 }
 
+function Assert-Topology {
+    $portal = Checked docker ($compose + @('ps', '-q', 'percycraft'))
+    $paper = Checked docker ($compose + @('ps', '-q', 'minecraft'))
+    $p = Checked docker @('inspect', $portal) | ConvertFrom-Json
+    $m = Checked docker @('inspect', $paper) | ConvertFrom-Json
+    $ports = @($p.NetworkSettings.Ports.PSObject.Properties | Where-Object { $_.Value })
+    if ($ports.Count -ne 1 -or $ports[0].Name -ne '25565/tcp' -or
+        @($ports[0].Value).Count -ne 1 -or $ports[0].Value[0].HostIp -ne '127.0.0.1') {
+        throw 'Expected one loopback SSH port publication'
+    }
+    if ($m.NetworkSettings.Ports.PSObject.Properties | Where-Object { $_.Value }) {
+        throw 'Paper must not publish ports'
+    }
+    if ($Bridge) {
+        $network = "${project}_gameplay"
+        foreach ($c in @($p, $m)) {
+            $attached = @($c.NetworkSettings.Networks.PSObject.Properties)
+            if ($attached.Count -ne 1 -or $attached[0].Name -ne $network) { throw 'Expected only the project gameplay network' }
+        }
+        if ($p.NetworkSettings.Networks.$network.IPAddress -eq $m.NetworkSettings.Networks.$network.IPAddress) {
+            throw 'Bridge mode must have separate container IPs'
+        }
+    } elseif ($m.HostConfig.NetworkMode -ne "container:$portal") {
+        throw 'Expected Paper to share the portal network namespace'
+    }
+}
+
 $project = 'percycraft-phase1-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $temp = Join-Path ([IO.Path]::GetTempPath()) $project
 $keys = @('PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 'PHASE1_SSH_ADDRESS', 'PHASE1_SSH_KEY')
@@ -56,23 +83,38 @@ for name, password in [("player.hash", b"test"), ("admin.hash", secrets.token_by
 '@ | & python - $temp
     if ($LASTEXITCODE -ne 0) { throw 'Could not generate fixture password hashes' }
     $compose = @('compose', '-p', $project, '-f', 'compose.external.yaml')
+    if ($Bridge) { $compose += @('-f', 'compose.bridge.yaml') }
     $started = $true
     Checked docker ($compose + @('up', '-d', '--build', 'percycraft'))
     $env:PHASE1_SSH_KEY = Get-PortalKey
     Checked docker ($compose + @('up', '-d', 'minecraft'))
     Wait-Paper
+    Assert-Topology
     Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
     Checked docker ($compose + @('exec', '-T', 'minecraft', 'test', '-s', '/data/world/level.dat'))
     Checked docker ($compose + @('exec', '-T', 'minecraft', 'touch', '/data/world/.phase1-volume-marker'))
-    Checked docker ($compose + @('stop', 'minecraft'))
-    Checked docker ($compose + @('rm', '-f', 'minecraft'))
+    if (!$Bridge) {
+        Checked docker ($compose + @('stop', 'minecraft'))
+        Checked docker ($compose + @('rm', '-f', 'minecraft'))
+    }
+    $before = Checked docker ($compose + @('ps', '-q', 'minecraft'))
     Checked docker ($compose + @('up', '-d', '--no-deps', '--force-recreate', 'percycraft'))
     if ((Get-PortalKey) -ne $env:PHASE1_SSH_KEY) { throw 'SSH host identity changed on recreation' }
-    Checked docker ($compose + @('up', '-d', 'minecraft'))
+    if ($Bridge) {
+        if ((Checked docker ($compose + @('ps', '-q', 'minecraft'))) -ne $before) {
+            throw 'Portal recreation must not require recreating Paper in bridge mode'
+        }
+        Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
+        Checked docker ($compose + @('up', '-d', '--no-deps', '--force-recreate', 'minecraft'))
+    } else {
+        Checked docker ($compose + @('up', '-d', 'minecraft'))
+    }
     Wait-Paper
+    Assert-Topology
     Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
     Checked docker ($compose + @('exec', '-T', 'minecraft', 'test', '-f', '/data/world/.phase1-volume-marker'))
-    Write-Output 'PASS: independent startup, SSH/Paper forwarding, destination isolation, namespace recreation and world volume persistence'
+    $mode = if ($Bridge) { 'private bridge' } else { 'shared namespace' }
+    Write-Output "PASS ($mode): independent startup, SSH/Paper forwarding, port isolation, recreation and world volume persistence"
 } finally {
     if ($started) { & docker @compose down -v }
     Pop-Location

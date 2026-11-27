@@ -691,7 +691,7 @@ Move Minecraft process management to itzg and establish Docker Compose deploymen
 - [x] The disposable world volume survives container recreation (marker retained; real player data not assessed).
 - [x] The portal's SSH host key survives container recreation.
 - [x] Shared namespace communication operates through loopback (Paper status through the authenticated SSH forward).
-- [ ] Private bridge networking works with configured backend addresses.
+- [x] The optional project-private bridge reaches Paper at `minecraft:25566` through the authenticated SSH forward.
 - [x] Environment-based configuration works in external backend mode.
 - [x] Invalid external addresses and bcrypt hashes produce configuration errors.
 - [ ] Existing player data is preserved or successfully migrated.
@@ -719,7 +719,8 @@ Move Minecraft process management to itzg and establish Docker Compose deploymen
 - [ ] Migrate original TOML bcrypt hashes (including dollar signs), host key, Java settings and volume ownership.
 - [ ] Existing SSH host fingerprint is unchanged; configured port migration instructions work.
 - [ ] Back up and restore world data, player data and permissions; no player-accessible offline identity has privileged rights.
-- [ ] Recreate portal independently, recover Minecraft shared namespace, test bridge bind configuration and IPv6 exposure.
+- [x] Verify independent portal recreation in bridge mode and the documented shared-namespace recreation procedure.
+- [ ] Verify IPv6 exposure on the deployment host.
 - [ ] External file management procedure works without restoring public WebDAV or granting Docker socket access.
 
 ### Gate

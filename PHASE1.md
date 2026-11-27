@@ -10,6 +10,12 @@
 
 Only the SSH port is published. RCON, query, JMX, and the runner socket are disabled. The portal has no Docker socket or Paper volume. `portal-data` holds the generated SSH key; `world-data` holds Paper data. Do not run `down -v` against a deployment you want to keep.
 
+## Optional private bridge
+
+With Docker Compose 2.24.4 or newer, add `-f compose.bridge.yaml` after `-f compose.external.yaml` for every Compose command. Start with a fresh project or stop both services before changing topology. The gateway reaches `minecraft:25566` on a dedicated project network, and neither service shares the other's network namespace. Either container can be recreated independently.
+
+The bridge permits outbound downloads and does not publish Paper's port. Paper listens on its container interface: do not attach untrusted containers, enable direct routing, or expose the backend through host firewall rules or another proxy. This is not a boundary against Docker administrators or processes on the Docker host.
+
 ## Recreate the shared namespace
 
 If replacing the portal container, remove its dependent Minecraft container first so it cannot retain the old namespace. In the commands below use the same Compose project, environment, and file as on initial deployment:
@@ -29,4 +35,4 @@ Do not point the preview directly at a live world. Stop the original server and 
 
 ## Verification and limits
 
-With Go, PowerShell, OpenSSH `ssh-keyscan`, Python with `bcrypt`, and local Docker, run `./test/verify-external.ps1 -AcceptMinecraftEula`. It uses temporary secrets and volumes, binds SSH to host loopback, and tests independent startup, Minecraft status through the authenticated SSH forward, rejection of unrelated destinations, and host key persistence and forwarding after shared namespace recreation. It does not exercise a vanilla world session in the new deployment. Docker host restart, private bridge mode, real-data migration and restore, and IPv6 exposure still need verification. The legacy mode still contains WebDAV and should not be mistaken for the new deployment.
+With Go, PowerShell, OpenSSH `ssh-keyscan`, Python with `bcrypt`, and local Docker, run `./test/verify-external.ps1 -AcceptMinecraftEula`. Add `-Bridge` to verify the optional bridge topology. Both runs use temporary secrets and volumes, bind SSH to host loopback, and check that Paper publishes no ports. They verify startup, Minecraft status through authenticated SSH, rejection of unrelated SSH destinations, and preservation of the host key and world volume across recreation. Bridge mode additionally checks that Paper keeps running when the portal is replaced. Neither run exercises a vanilla world session. Docker host restart, real-data migration and restoration, and IPv6 exposure still need verification. The legacy mode still contains WebDAV and should not be mistaken for the new deployment.
