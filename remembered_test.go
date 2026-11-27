@@ -430,7 +430,7 @@ type remoteAddrConn struct {
 
 func (c remoteAddrConn) RemoteAddr() net.Addr { return c.addr }
 
-func runRememberedNativeAttempt(t *testing.T, key *rsa.PrivateKey, hash []byte, remembered *rememberedAuth, uuid [16]byte, username, remoteIP, password string) (sawDialog, backendCalled bool, err error) {
+func runRememberedNativeAttempt(t testing.TB, key *rsa.PrivateKey, hash []byte, remembered *rememberedAuth, uuid [16]byte, username, remoteIP, password string) (sawDialog, backendCalled bool, err error) {
 	t.Helper()
 	c, s := net.Pipe()
 	defer c.Close()

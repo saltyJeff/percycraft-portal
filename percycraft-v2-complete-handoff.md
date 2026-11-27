@@ -807,7 +807,7 @@ Benchmark identical workloads using:
 - [ ] Measure native encryption and forwarding overhead.
 - [ ] Run an extended gameplay soak test.
 - [ ] Verify concurrent TUI and dashboard usage does not materially degrade gameplay.
-- [ ] Verify repeated connection cycles do not leak resources.
+- [x] Verify repeated connection cycles do not leak resources.
 
 Record median, p95, and p99 latency. Distinguish connection establishment from established gameplay performance.
 
@@ -822,12 +822,12 @@ Establish numerical performance budgets and resource ceilings from measured base
 - [ ] Measured aggregate memory, socket, FD, goroutine and CPU budgets hold during mixed adversarial traffic and recover afterward.
 - [ ] Existing authenticated sessions remain serviceable within declared attack workload; no absolute DDoS immunity claimed.
 - [ ] Fuzzing, race detector, dependency/image scans and migration rollback procedures pass.
-- [ ] README reflects exact SSH usernames, configured port, both destinations, lifecycle operations and 26.x-only native support.
+- [x] README reflects exact SSH usernames, configured port, both destinations, lifecycle operations and 26.x-only native support.
 
 ### Final Release Gate
 
 - [ ] All previous phase acceptance gates pass.
-- [ ] Minecraft 26.x compatibility is documented.
+- [x] Minecraft 26.x compatibility is documented.
 - [ ] SSH and Minecraft share one public TCP listener.
 - [ ] Existing logical SSH gameplay forwarding remains compatible.
 - [ ] External gameplay and password traffic are encrypted.
@@ -836,7 +836,7 @@ Establish numerical performance budgets and resource ceilings from measured base
 - [ ] Runner and dashboard interfaces remain isolated.
 - [ ] Adversarial resource-exhaustion tests pass without crashes or OOM kills.
 - [ ] Performance meets established regression budgets.
-- [ ] Deployment, configuration, backup, restoration, and upgrade procedures are documented.
+- [x] Deployment, configuration, backup, restoration, and upgrade procedures are documented.
 
 - [ ] Start, persistent stop, and graceful restart work in both admin interfaces through the verified lifecycle adapter.
 - [ ] Only exact SSH usernames `player` and `admin` are accepted; native authentication never checks the admin credential.
