@@ -170,13 +170,6 @@ func runExternalBackend() error {
 		return errors.New("MOTD exceeds 4096 bytes")
 	}
 	status := &externalStatus{backend: c.backend, motd: motd}
-	switch os.Getenv("ADMIN_DASHBOARD") {
-	case "", "false":
-	case "true":
-		status.dashboard = newDashboard(ctx, status)
-	default:
-		return errors.New("ADMIN_DASHBOARD must be true or false")
-	}
 	period, err := authPeriod(os.Getenv("AUTH_REFRESH_PERIOD"))
 	if err != nil {
 		return err
@@ -196,6 +189,13 @@ func runExternalBackend() error {
 	lifecycle, err := loadLifecycleClient()
 	if err != nil {
 		return err
+	}
+	switch os.Getenv("ADMIN_DASHBOARD") {
+	case "", "false":
+	case "true":
+		status.dashboard = newDashboard(ctx, status, runner, status.remembered)
+	default:
+		return errors.New("ADMIN_DASHBOARD must be true or false")
 	}
 	return serveSSH(ctx, c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }

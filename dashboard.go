@@ -22,6 +22,8 @@ type dashboard struct {
 	done        chan struct{}
 	closeOnce   sync.Once
 	status      *externalStatus
+	runner      *runnerConsole
+	remembered  *rememberedAuth
 }
 
 type dashboardAddr struct{}
@@ -45,8 +47,8 @@ type dashboardConn struct {
 	owner context.Context
 }
 
-func newDashboard(ctx context.Context, status *externalStatus) *dashboard {
-	d := &dashboard{connections: make(chan net.Conn), slots: make(chan struct{}, 16), done: make(chan struct{}), status: status}
+func newDashboard(ctx context.Context, status *externalStatus, runner *runnerConsole, remembered *rememberedAuth) *dashboard {
+	d := &dashboard{connections: make(chan net.Conn), slots: make(chan struct{}, 16), done: make(chan struct{}), status: status, runner: runner, remembered: remembered}
 	srv := &http.Server{Handler: d, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			return context.WithValue(ctx, dashboardContextKey{}, c.(*dashboardConn).owner)
@@ -109,7 +111,12 @@ func (d *dashboard) forward(ch ssh.NewChannel, owner context.Context, closeTrans
 var dashboardPage = template.Must(template.New("dashboard").Parse(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Percycraft admin</title>
 <main><h1>Percycraft administration</h1>
-<dl><dt>Paper</dt><dd>{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd>{{.Online}} / {{.Max}}</dd></dl><p><a href="/">Refresh status</a></p></main></html>`))
+<dl><dt>Paper</dt><dd>{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd>{{.Online}} / {{.Max}}</dd></dl><p><a href="/">Refresh status</a></p>
+{{if .Console}}<section><h2>Console</h2><p>Runner: {{if .Console.Online}}Connected{{else}}Disconnected{{end}}. A successful send does not confirm execution.</p>
+<pre>{{range .Console.Lines}}{{.}}{{"\n"}}{{end}}</pre>
+<form method="post" action="/api/console/command"><label for="command">Command</label> <input id="command" name="command" required maxlength="1024" {{if not .Console.Online}}disabled{{end}}> <button {{if not .Console.Online}}disabled{{end}}>Send</button></form></section>{{end}}
+{{if .Accounts}}<section><h2>Remembered accounts</h2><p><a href="/authorizations">List or revoke accounts</a></p></section>{{end}}
+</main></html>`))
 
 func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
@@ -130,6 +137,9 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unexpected query", http.StatusBadRequest)
 		return
 	}
+	if d.serveAdmin(w, r) {
+		return
+	}
 	if r.Method != http.MethodGet || (r.URL.Path != "/" && r.URL.Path != "/api/status") {
 		http.NotFound(w, r)
 		return
@@ -145,6 +155,12 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(view)
 		return
 	}
+	page := struct {
+		Reachable   bool
+		Online, Max int
+		Console     *dashboardConsole
+		Accounts    bool
+	}{view.Reachable, view.Online, view.Max, d.consoleHistory(), d.remembered != nil}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = dashboardPage.Execute(w, view)
+	_ = dashboardPage.Execute(w, page)
 }

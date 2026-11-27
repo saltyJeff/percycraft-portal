@@ -259,24 +259,28 @@ func (a *rememberedAuth) grant(id [16]byte, username string, now time.Time) erro
 		return users.Put(id[:], append(b, username...))
 	})
 }
+
+var errAuthSelector = errors.New("provide a numeric account ID or UUID")
+
 func (a *rememberedAuth) revoke(text string) error {
 	if text == "" {
 		return a.db.Update(resetAuthAccounts)
 	}
+	var uuid []byte
+	var id uint64
+	var err error
+	if len(text) == 32 {
+		uuid, err = hex.DecodeString(text)
+	} else {
+		id, err = strconv.ParseUint(text, 10, 64)
+	}
+	if err != nil || (uuid == nil && id == 0) {
+		return errAuthSelector
+	}
 	return a.db.Update(func(tx *bolt.Tx) error {
 		users, meta := tx.Bucket(authAccounts), tx.Bucket(authMeta)
-		var key []byte
-		if len(text) == 32 {
-			id, err := hex.DecodeString(text)
-			if err != nil {
-				return errors.New("invalid account UUID")
-			}
-			key = id
-		} else {
-			id, err := strconv.ParseUint(text, 10, 64)
-			if err != nil || id == 0 {
-				return errors.New("provide a numeric account ID or UUID")
-			}
+		key := uuid
+		if key == nil {
 			c := users.Cursor()
 			for k, v := c.First(); k != nil; k, v = c.Next() {
 				if entry, ok := decodeAuthRecord(v); ok && entry.ID == id {

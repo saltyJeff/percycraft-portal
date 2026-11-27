@@ -674,16 +674,15 @@ Remembered authorization is durable, bounded, revocable, and cannot be obtained 
 
 ## Phase 6 — Administrative HTTP Dashboard
 
-The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, without a second browser login. Console streaming, mutations, and real-browser testing remain open.
+The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SSH forwarding, without a second browser login. The dashboard shares console history, command submission, and remembered-account management with the SSH shell. Live streaming, lifecycle controls, and real-browser testing remain open.
 
 ### Functional Acceptance
 
 - [x] Admin SSH forwarding gives direct access to Paper availability and counts, without a browser login; verified by the SSH integration test.
-- [ ] Dashboard displays buffered and live console output.
-- [ ] Dashboard console commands execute successfully.
+- [x] Dashboard displays bounded console history and dispatches commands to a simulated runner.
+- [ ] Verify live console streaming and command execution with Paper.
 - [ ] Dashboard can start, persistently stop, and gracefully restart Paper.
-- [ ] Dashboard lists remembered accounts.
-- [ ] Dashboard supports individual and bulk revocation.
+- [x] Dashboard lists remembered accounts and supports individual and confirmed bulk revocation in handler tests.
 - [ ] TUI and dashboard share administration state.
 - [ ] TUI and dashboard share the runner WebSocket connection.
 - [ ] Multiple authorized dashboard sessions operate independently.
