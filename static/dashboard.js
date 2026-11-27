@@ -10,6 +10,7 @@ if (consoleLines) {
     let online = !commandInput.disabled;
     let sending = false;
     const updateControls = () => commandControls.forEach(control => { control.disabled = !online || sending; });
+    consoleLines.scrollTop = consoleLines.scrollHeight;
     commandForm.addEventListener("submit", async event => {
         event.preventDefault();
         if (!online || sending) return;
@@ -28,8 +29,9 @@ if (consoleLines) {
             }
             commandInput.value = "";
             commandResult.textContent = "";
+            consoleLines.scrollTop = consoleLines.scrollHeight;
         } catch {
-            commandResult.textContent = "Delivery uncertain. Check the output before retrying.";
+            commandResult.textContent = "Delivery uncertain.";
         } finally {
             sending = false;
             updateControls();
@@ -38,10 +40,10 @@ if (consoleLines) {
     const source = new EventSource("/api/console/events");
     const lines = consoleLines.textContent.split("\n").filter(Boolean);
     source.onopen = () => {
-        consoleConnection.textContent = "Live console connected; lines may be missing after reconnect.";
+        consoleConnection.textContent = "Connected";
     };
     source.onerror = () => {
-        consoleConnection.textContent = "Live console disconnected; retrying…";
+        consoleConnection.textContent = "Disconnected — retrying…";
         online = false;
         updateControls();
     };
@@ -56,7 +58,7 @@ if (consoleLines) {
     };
     source.addEventListener("runner", event => {
         online = event.data === "true";
-        consoleConnection.textContent = online ? "Runner connected; live console active." : "Runner disconnected.";
+        consoleConnection.textContent = online ? "Runner connected" : "Runner disconnected";
         updateControls();
     });
 }
@@ -144,7 +146,7 @@ if (lifecycleForm) {
                 body: action === "start" ? undefined : new URLSearchParams({confirm: "yes"}),
                 signal: AbortSignal.timeout(6000),
             });
-            status.textContent = response.status === 202 ? "Operation accepted; waiting for observed state…" :
+            status.textContent = response.status === 202 ? "Pending…" :
                 `Operation not accepted (HTTP ${response.status}).`;
         } catch {
             status.textContent = "Delivery uncertain; check status before retrying.";

@@ -25,7 +25,6 @@
     <dt>Observed Paper uptime</dt><dd id="paper-uptime">{{.Uptime}}</dd>
     {{if .Lifecycle}}<dt>Paper container uptime</dt><dd id="container-uptime">Unknown</dd>{{end}}
   </dl>
-  <p>Observed uptime measures how long Paper has been reachable since the gateway began checking.</p>
 </section>
 <section id="portal-diagnostics">
   <h2>Portal diagnostics</h2>
@@ -58,8 +57,7 @@
 {{if .Console}}
 <section>
   <h2>Console</h2>
-  <p>Runner: {{if .Console.Online}}Connected{{else}}Disconnected{{end}}. A successful send does not confirm execution.</p>
-  <p id="console-connection" role="status">Live console not connected.</p>
+  <p id="console-connection" role="status">{{if .Console.Online}}Runner connected{{else}}Runner disconnected{{end}}</p>
   <pre id="console-lines">{{range .Console.Lines}}{{.}}{{"\n"}}{{end}}</pre>
   <p id="command-result" role="status"></p>
   <form id="command-form" method="post" action="/api/console/command">
