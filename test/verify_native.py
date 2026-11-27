@@ -93,11 +93,14 @@ class NativeComposeTests(unittest.TestCase):
             path.write_text(cls.run_cmd("go", "run", str(hasher), capture=True,
                                         data=secrets.token_urlsafe(32)), encoding="ascii")
             path.chmod(0o644)  # disposable credentials; the host temp directory is private
+        runner_pw = cls.temp / "runner.password"
+        runner_pw.write_text(secrets.token_urlsafe(32), encoding="ascii")
+        runner_pw.chmod(0o644)
         override = cls.temp / "compression.json"
         override.write_text(json.dumps({"services": {"minecraft": {"environment": {
             "NETWORK_COMPRESSION_THRESHOLD": "256"}}}}), encoding="utf-8")
         cls.compose = ("docker", "compose", "-p", "percy-native-" + uuid.uuid4().hex[:10],
-                       "-f", "compose.external.yaml", "-f", "compose.native.yaml", "-f", str(override))
+                       "-f", "compose.yaml", "-f", str(override))
         cls.addClassCleanup(cls.run_cmd, *cls.compose, "down", "-v", "--rmi", "local")
         cls.run_cmd(*cls.compose, "up", "--build", "-d", "--wait", "--wait-timeout", "180")
         endpoint = cls.run_cmd(*cls.compose, "port", "percycraft", "25565", capture=True).strip()

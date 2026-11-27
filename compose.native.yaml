@@ -1,6 +1,0 @@
-# Opt-in native Minecraft login preview (protocol 777).
-services:
-  percycraft:
-    environment:
-      NATIVE_LOGIN: 'true'
-      AUTH_REFRESH_PERIOD: ${AUTH_REFRESH_PERIOD:-0}

@@ -1,4 +1,3 @@
-# Phase 1: SSH-only portal with an independently managed Paper backend.
 services:
   percycraft:
     build:
@@ -14,11 +13,24 @@ services:
       SSH_HOST_KEY_PATH: /data/ssh_host_key
       PLAYER_PASSWORD_HASH_FILE: /run/secrets/player_hash
       ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
+      NATIVE_LOGIN: ${NATIVE_LOGIN:-true}
+      AUTH_REFRESH_PERIOD: ${AUTH_REFRESH_PERIOD:-30d}
+      ADMIN_DASHBOARD: ${ADMIN_DASHBOARD:-true}
+      RUNNER_ADDRESS: 127.0.0.1:8081
+      RUNNER_PASSWORD_FILE: /run/secrets/runner_password
+      # Optional Linux host lifecycle controller (see docs/PHASE2.md):
+      # LIFECYCLE_SOCKET: /run/percycraft-lifecycle/controller.sock
+      # LIFECYCLE_TOKEN_FILE: /run/secrets/lifecycle_token
+    # group_add:
+    #   - ${LIFECYCLE_GID}
     secrets:
       - player_hash
       - admin_hash
+      - runner_password
+      # - lifecycle_token
     volumes:
       - portal-data:/data
+      # - ${LIFECYCLE_DIR}:/run/percycraft-lifecycle:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -26,6 +38,7 @@ services:
     pids_limit: 64
     ulimits:
       nofile: {soft: 1024, hard: 1024}
+
   minecraft:
     image: itzg/minecraft-server:java25@sha256:11a4faa1439bc782c062e7bb882d2c8ce89ae7b5dbdd503bbfad82ac16d976c0
     network_mode: service:percycraft
@@ -44,23 +57,40 @@ services:
       ENABLE_RCON: 'FALSE'
       ENABLE_QUERY: 'FALSE'
       ENABLE_JMX: 'FALSE'
-      WEBSOCKET_CONSOLE: 'FALSE'
+      WEBSOCKET_CONSOLE: 'TRUE'
+      WEBSOCKET_ADDRESS: 127.0.0.1:8081
+      WEBSOCKET_ALLOWED_ORIGINS: http://127.0.0.1:8081
       ENABLE_AUTOPAUSE: 'FALSE'
       STOP_DURATION: '60'
       UID: ${MINECRAFT_UID:-1000}
       GID: ${MINECRAFT_GID:-1000}
       MEMORY: ${MINECRAFT_MEMORY:-1G}
+    secrets:
+      - runner_password
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export WEBSOCKET_PASSWORD="$$(cat /run/secrets/runner_password)"
+        test -n "$$WEBSOCKET_PASSWORD"
+        exec /image/scripts/start
     volumes:
       - ${MINECRAFT_DATA_DIR:-world-data}:/data
     mem_limit: ${MINECRAFT_MEMORY_LIMIT:-2g}
     pids_limit: 256
     ulimits:
       nofile: {soft: 4096, hard: 4096}
+
 secrets:
   player_hash:
     file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR to a directory containing player.hash and admin.hash}/player.hash
   admin_hash:
     file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR to a directory containing player.hash and admin.hash}/admin.hash
+  runner_password:
+    file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR}/runner.password
+  # lifecycle_token:
+  #   file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR}/lifecycle.token
+
 volumes:
   portal-data:
   world-data:

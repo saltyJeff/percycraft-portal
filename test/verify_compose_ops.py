@@ -87,6 +87,9 @@ class ComposeOperationsTests(unittest.TestCase):
             p.write_text(cls.run_cmd("go", "run", str(hasher), capture=True,
                                      data=secrets.token_urlsafe(24)), encoding="ascii")
             p.chmod(0o644)
+        runner_pw = cls.temp / "runner.password"
+        runner_pw.write_text(secrets.token_urlsafe(32), encoding="ascii")
+        runner_pw.chmod(0o644)
 
         cls.override = cls.temp / "ops-override.json"
         cls.override.write_text(json.dumps({
@@ -108,9 +111,7 @@ class ComposeOperationsTests(unittest.TestCase):
         cls.project = "percy-ops-" + uuid.uuid4().hex[:10]
         cls.compose = (
             "docker", "compose", "-p", cls.project,
-            "-f", "compose.external.yaml",
-            "-f", "compose.native.yaml",
-            "-f", "compose.dashboard.yaml",
+            "-f", "compose.yaml",
             "-f", str(cls.override),
         )
         cls.addClassCleanup(subprocess.run, [*cls.compose, "down", "-v", "--rmi", "local"],
@@ -165,9 +166,7 @@ class ComposeOperationsTests(unittest.TestCase):
         restored_project = "percy-restore-" + uuid.uuid4().hex[:8]
         restored_compose = (
             "docker", "compose", "-p", restored_project,
-            "-f", "compose.external.yaml",
-            "-f", "compose.native.yaml",
-            "-f", "compose.dashboard.yaml",
+            "-f", "compose.yaml",
             "-f", str(self.override),
         )
         self.addCleanup(subprocess.run, [*restored_compose, "down", "-v", "--rmi", "local"],

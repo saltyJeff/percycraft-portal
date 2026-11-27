@@ -56,10 +56,22 @@ class LiveLifecycleComposeTests(unittest.TestCase):
         token_file = cls.temp / "lifecycle.token"
         token_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
         token_file.chmod(0o644)
+        runner_pw = cls.temp / "runner.password"
+        runner_pw.write_text(secrets.token_urlsafe(32), encoding="ascii")
+        runner_pw.chmod(0o644)
 
         override = cls.temp / "lifecycle-override.json"
         override.write_text(json.dumps({
             "services": {
+                "percycraft": {
+                    "group_add": ["0"],
+                    "environment": {
+                        "LIFECYCLE_SOCKET": "/run/percycraft-lifecycle/controller.sock",
+                        "LIFECYCLE_TOKEN_FILE": "/run/secrets/lifecycle_token",
+                    },
+                    "volumes": ["lifecycle-sock:/run/percycraft-lifecycle:ro"],
+                    "secrets": ["lifecycle_token"],
+                },
                 "minecraft": {
                     "image": "alpine:3.23",
                     "entrypoint": ["sh", "-c", "trap 'exit 0' TERM INT; while true; do sleep 1; done"],
@@ -70,7 +82,10 @@ class LiveLifecycleComposeTests(unittest.TestCase):
                         "retries": 3,
                         "start_period": "0s",
                     },
-                }
+                },
+            },
+            "secrets": {
+                "lifecycle_token": {"file": str(token_file)},
             },
             "volumes": {
                 "lifecycle-sock": {"name": cls.sock_vol},
@@ -79,9 +94,7 @@ class LiveLifecycleComposeTests(unittest.TestCase):
 
         cls.compose = (
             "docker", "compose", "-p", cls.project,
-            "-f", "compose.external.yaml",
-            "-f", "compose.dashboard.yaml",
-            "-f", "compose.lifecycle.yaml",
+            "-f", "compose.yaml",
             "-f", str(override),
         )
         cls.addClassCleanup(cls.run_cmd, *cls.compose, "down", "-v", "--rmi", "local")

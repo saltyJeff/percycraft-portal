@@ -50,39 +50,31 @@ Percycraft Portal is a lightweight Go authentication gateway and administrative 
    ```
    Start:
    ```bash
-   docker compose -f compose.external.yaml -f compose.native.yaml -f compose.runner.yaml -f compose.dashboard.yaml up -d
+   docker compose up -d
    ```
 
 ## Deployment (Docker Compose)
 
-Percycraft v2 runs with [compose.external.yaml](compose.external.yaml) and optional feature overrides:
-
-| File | Purpose |
-|---|---|
-| [compose.external.yaml](compose.external.yaml) | Base two-container deployment (`percycraft` + `itzg/minecraft-server` Paper) |
-| [compose.native.yaml](compose.native.yaml) | Enables native Minecraft password dialog (`NATIVE_LOGIN=true`) |
-| [compose.runner.yaml](compose.runner.yaml) | Enables private `mc-server-runner` WebSocket console (`127.0.0.1:8081`) |
-| [compose.dashboard.yaml](compose.dashboard.yaml) | Enables SSH-only admin HTTP dashboard (`ADMIN_DASHBOARD=true`) |
-| [compose.lifecycle.yaml](compose.lifecycle.yaml) | Connects to optional restricted Linux host lifecycle controller |
-| [compose.bridge.yaml](compose.bridge.yaml) | Switches from shared network namespace to a private Docker bridge network |
+[compose.yaml](compose.yaml) runs `percycraft` and `minecraft` in a single shared network namespace with native login, `mc-server-runner` console, and the SSH-only admin dashboard enabled by default. Optional Linux host lifecycle controller lines are included commented out in [compose.yaml](compose.yaml) (see [docs/PHASE2.md](docs/PHASE2.md)).
 
 ### Secrets & Environment Variables
 
 Create `${PORTAL_SECRETS_DIR}` containing:
 - `player.hash` and `admin.hash`: distinct bcrypt hashes (`cost` 4–14).
-- `runner.password` (if using `compose.runner.yaml`): 32–128 character URL-safe token.
-- `lifecycle.token` (if using `compose.lifecycle.yaml`): 32–128 character URL-safe token.
+- `runner.password`: 32–128 character URL-safe token.
+- `lifecycle.token` (only if enabling the optional host lifecycle controller): 32–128 character URL-safe token.
 
 Key environment variables:
 - `PORTAL_PORT` (default `25565`), `PORTAL_BIND` (default `0.0.0.0`)
 - `MINECRAFT_EULA=TRUE` (required if you accept the Minecraft EULA)
+- `MINECRAFT_DATA_DIR` (default `world-data` named volume; set e.g. `/srv/minecraft`), `MINECRAFT_UID` / `MINECRAFT_GID` (default `1000`)
 - `MOTD` (default `A Minecraft Server`, up to 4096 bytes)
-- `AUTH_REFRESH_PERIOD` (`0` default, `30d`, `12h`, or `never`)
+- `AUTH_REFRESH_PERIOD` (`30d` default in `compose.yaml`, `0`, `12h`, or `never`)
 
 Start the stack:
 
 ```bash
-docker compose -f compose.external.yaml -f compose.native.yaml -f compose.runner.yaml -f compose.dashboard.yaml up -d
+docker compose up -d
 ```
 
 See the phase runbooks for detailed walkthroughs:
@@ -108,7 +100,7 @@ Only exact SSH usernames `player` and `admin` are accepted.
 ssh -N -p 25565 -L 127.0.0.1:25565:localhost:25565 player@your-server
 ```
 
-Connect in Minecraft to `127.0.0.1:25565` (or connect directly without SSH when `compose.native.yaml` is enabled).
+Connect in Minecraft to `127.0.0.1:25565` (or connect directly without SSH when `NATIVE_LOGIN=true`).
 
 ### Admin SSH Shell & Dashboard
 
@@ -120,8 +112,8 @@ ssh -p 25565 admin@your-server
 
 Available admin shell commands:
 - `status`, `help`, `exit`, `quit`
-- Console (with `compose.runner.yaml`): `logs`, `watch`, `unwatch`, `console <command>`
-- Lifecycle (with `compose.lifecycle.yaml`): `start`, `stop`, `restart`
+- Console: `logs`, `watch`, `unwatch`, `console <command>`
+- Lifecycle (if enabled): `start`, `stop`, `restart`
 - Remembered logins (with `AUTH_REFRESH_PERIOD != 0`): `auth-list`, `auth-revoke <id|uuid>`, `auth-revoke-all confirm`
 
 Forward the administrative HTTP dashboard (bind only to loopback on a trusted machine — anyone able to reach the local forwarded port inherits admin access):
@@ -134,10 +126,10 @@ Open `http://127.0.0.1:8080/` or `http://localhost:8080/` for the **Status** (Pa
 
 ## Operations: File Management, Backups, Upgrades
 
-- **File management:** WebDAV and the built-in browser file editor are retired. Manage server files directly on the host volume (`world-data`) or via a separately provisioned host SSH/SFTP service.
-- **Backups & restoration:** Stop the portal and Minecraft (`docker compose stop`), then back up `portal-data` (`/data/ssh_host_key`, `/data/authorization.db`), `world-data` (`/data`), your Compose files, and `${PORTAL_SECRETS_DIR}`. When restoring an older `portal-data` snapshot, revoke remembered grants if credentials were rotated after the backup.
+- **File management:** WebDAV and the built-in browser file editor are retired. Manage server files directly on the host volume (`/srv/minecraft` or `world-data`) or via a separately provisioned host SSH/SFTP service.
+- **Backups & restoration:** Stop the portal and Minecraft (`docker compose stop`), then back up `portal-data` (`/data/ssh_host_key`, `/data/authorization.db`), your Minecraft data directory, `compose.yaml`, and `${PORTAL_SECRETS_DIR}`. When restoring an older `portal-data` snapshot, revoke remembered grants if credentials were rotated after the backup.
 - **Shared-namespace recreation / upgrades:** When recreating or upgrading the `percycraft` container under `network_mode: service:percycraft`, recreate the dependent `minecraft` container together so it reattaches to the new network namespace (and update the host lifecycle controller target if the container ID changed):
 
 ```bash
-docker compose -f compose.external.yaml up -d --force-recreate
+docker compose up -d --force-recreate
 ```
