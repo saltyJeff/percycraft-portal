@@ -1,4 +1,4 @@
-param([switch]$AcceptMinecraftEula, [switch]$Bridge)
+param([switch]$AcceptMinecraftEula, [switch]$Bridge, [switch]$Restore)
 $ErrorActionPreference = 'Stop'
 if (!$AcceptMinecraftEula) { throw 'Pass -AcceptMinecraftEula only if you accept https://aka.ms/MinecraftEULA' }
 
@@ -44,7 +44,7 @@ function Assert-Topology {
         throw 'Paper must not publish ports'
     }
     if ($Bridge) {
-        $network = "${project}_gameplay"
+        $network = "$($compose[2])_gameplay"
         foreach ($c in @($p, $m)) {
             $attached = @($c.NetworkSettings.Networks.PSObject.Properties)
             if ($attached.Count -ne 1 -or $attached[0].Name -ne $network) { throw 'Expected only the project gameplay network' }
@@ -63,6 +63,7 @@ $keys = @('PORTAL_SECRETS_DIR', 'PORTAL_BIND', 'PORTAL_PORT', 'MINECRAFT_EULA', 
 $old = @{}
 foreach ($key in $keys) { $old[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $started = $false
+$restoreCompose = $null
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $null = New-Item -ItemType Directory $temp
@@ -113,9 +114,40 @@ for name, password in [("player.hash", b"test"), ("admin.hash", secrets.token_by
     Assert-Topology
     Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
     Checked docker ($compose + @('exec', '-T', 'minecraft', 'test', '-f', '/data/world/.phase1-volume-marker'))
+    if ($Restore) {
+        $inspect = Checked docker ($compose + @('ps', '-q', 'minecraft'))
+        $image = Checked docker @('inspect', '--format', '{{.Image}}', $inspect)
+        Checked docker ($compose + @('stop', 'minecraft', 'percycraft'))
+        $restoreProject = "$project-restore"
+        $restoreCompose = $compose.Clone()
+        $restoreCompose[2] = $restoreProject
+        foreach ($volume in @('portal-data', 'world-data')) {
+            $dest = "${restoreProject}_$volume"
+            $source = "${project}_$volume"
+            Checked docker @('volume', 'create', '--label', "com.docker.compose.project=$restoreProject", '--label', "com.docker.compose.volume=$volume", $dest)
+            # Use an isolated helper, no network or host Docker socket. Move the archive
+            # as a file (Windows PowerShell would corrupt a binary shell pipeline).
+            $archive = Join-Path $temp "$volume.tar"
+            Checked docker @('run', '--rm', '--network', 'none', '--entrypoint', 'tar', '-v', "${source}:/source:ro", '-v', "${temp}:/backup", $image, '-C', '/source', '-cpf', "/backup/$volume.tar", '.')
+            if (!(Test-Path -LiteralPath $archive)) { throw "Backup missing: $volume" }
+            Checked docker @('run', '--rm', '--network', 'none', '--entrypoint', 'tar', '-v', "${dest}:/restore", '-v', "${temp}:/backup:ro", $image, '-C', '/restore', '-xpf', "/backup/$volume.tar")
+        }
+        $originalCompose = $compose
+        try {
+            $compose = $restoreCompose
+            Checked docker ($compose + @('up', '-d', '--build'))
+            if ((Get-PortalKey) -ne $env:PHASE1_SSH_KEY) { throw 'Restored host key differs' }
+            Wait-Paper
+            Assert-Topology
+            Checked go @('test', '-count=1', '-v', '-run', '^TestExternalDeployment$', '.')
+            Checked docker ($compose + @('exec', '-T', 'minecraft', 'test', '-f', '/data/world/.phase1-volume-marker'))
+            Write-Output 'PASS: offline backup restored into fresh volumes with the original SSH identity and world marker'
+        } finally { $compose = $originalCompose }
+    }
     $mode = if ($Bridge) { 'private bridge' } else { 'shared namespace' }
     Write-Output "PASS ($mode): independent startup, SSH/Paper forwarding, port isolation, recreation and world volume persistence"
 } finally {
+    if ($restoreCompose) { & docker @restoreCompose down -v }
     if ($started) { & docker @compose down -v }
     Pop-Location
     if (Test-Path -LiteralPath $temp) { Remove-Item -Recurse -Force -LiteralPath $temp }

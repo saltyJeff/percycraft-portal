@@ -695,7 +695,7 @@ Move Minecraft process management to itzg and establish Docker Compose deploymen
 - [x] Environment-based configuration works in external backend mode.
 - [x] Invalid external addresses and bcrypt hashes produce configuration errors.
 - [ ] Existing player data is preserved or successfully migrated.
-- [ ] Backup and restore succeed on a fresh deployment.
+- [x] Disposable cold backup restored into a fresh Compose deployment; authenticated Paper status, the SSH identity, and the world marker were verified.
 - [x] Shared namespace recreation procedure is documented and tested.
 - [x] WebDAV is absent in external backend mode; the opt-in legacy launch path still has it.
 
