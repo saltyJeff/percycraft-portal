@@ -12,6 +12,49 @@ Percycraft Portal is a lightweight Go authentication gateway and administrative 
 - **Remembered native authorization:** Verified Mojang UUIDs can be remembered in `/data/authorization.db` (`bbolt`) for `AUTH_REFRESH_PERIOD` (`0`, duration such as `30d`, or `never`).
 - **Isolated backend & control plane:** Runs Paper in offline mode inside a shared network namespace (or private bridge network) without publishing Paper ports, RCON, or WebDAV.
 
+## Quickstart
+
+1. **Create secrets (`./secrets`):**
+   ```bash
+   mkdir -p secrets && chmod 700 secrets
+   # Generate distinct bcrypt hashes (cost 12) for player and admin
+   htpasswd -nbBC 12 "" "your-player-password" | tr -d ':\n' > secrets/player.hash
+   htpasswd -nbBC 12 "" "your-admin-password"  | tr -d ':\n' > secrets/admin.hash
+   # Generate a 32+ char URL-safe runner token
+   openssl rand -base64 32 | tr '+/' '-_' | tr -d '=' > secrets/runner.password
+   chmod 644 secrets/player.hash secrets/admin.hash secrets/runner.password
+   ```
+   *(Keep `./secrets` mode `700`; `644` inside it lets the non-root portal UID `10001` read mounted Docker secrets.)*
+
+2. **Configure `.env`:**
+   ```env
+   MINECRAFT_EULA=TRUE
+   PORTAL_SECRETS_DIR=./secrets
+   PORTAL_PORT=25565
+   MOTD=My Paper Server
+   AUTH_REFRESH_PERIOD=30d
+   ```
+
+3. **Start the stack (native login + runner console + SSH admin dashboard):**
+   ```bash
+   docker compose -f compose.external.yaml -f compose.native.yaml -f compose.runner.yaml -f compose.dashboard.yaml up -d
+   ```
+
+4. **Connect:**
+   - **Direct Minecraft Java 26.3 login:** add `your-server:25565` in Minecraft and enter your player password in the dialog (remembered for `AUTH_REFRESH_PERIOD`).
+   - **SSH gameplay tunnel (no Minecraft password prompt):**
+     ```bash
+     ssh -N -p 25565 -L 127.0.0.1:25565:localhost:25565 player@your-server
+     ```
+     Then connect in Minecraft to `127.0.0.1:25565`.
+   - **Admin HTTP dashboard:**
+     ```bash
+     ssh -N -p 25565 -L 127.0.0.1:8080:localhost:8080 admin@your-server
+     ```
+     Open `http://127.0.0.1:8080/` in your browser.
+
+5. **Graceful shutdown:** `docker compose stop` sends `SIGTERM` to `mc-server-runner`, which sends `stop` to Paper and waits up to `STOP_DURATION` (60s) inside Docker's `stop_grace_period` (90s) so worlds save before exit.
+
 ## Deployment (Docker Compose)
 
 Percycraft v2 runs with [compose.external.yaml](compose.external.yaml) and optional feature overrides:

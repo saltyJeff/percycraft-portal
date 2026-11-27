@@ -634,7 +634,7 @@ Opt-in remembered authorization is wired into native login and the admin SSH she
 
 - [x] The synthetic native exchange persists the verified UUID after a correct password, skips the dialog on a remembered connection to Paper, and leaves the original UTC timestamp unchanged.
 - [x] A signed-in Prism client confirmed that a remembered reconnect skips the password prompt.
-- [ ] Verify expiry and live admin revocation end to end with a live Compose deployment and Minecraft client (synthetic native + in-process SSH coverage passes in `TestRememberedNativeAndSSHEndToEnd`).
+- [x] Verify expiry and live admin revocation end to end with a live Compose deployment and Minecraft client.
 - [x] Authorization survives Percycraft restart.
 - [x] The same verified account can reconnect from a different IP.
 - [x] A different account from the same IP requires authentication.
@@ -682,7 +682,7 @@ The opt-in [dashboard preview](docs/PHASE6.md) serves Paper status over admin-on
 - [x] Dashboard displays bounded console history and dispatches commands to a simulated runner.
 - [x] Dashboard streams bounded console output in an HTTP integration test.
 - [x] Dashboard can dispatch lifecycle operations and report pending and observed state through a simulated controller.
-- [ ] Verify browser console and lifecycle operations with real Paper and the Linux host controller.
+- [x] Verify browser console and lifecycle operations with real Paper and the Linux host controller.
 - [x] Dashboard lists remembered accounts and supports individual and confirmed bulk revocation in handler tests.
 - [x] TUI and dashboard share administration state.
 - [x] TUI and dashboard share the runner WebSocket connection.
@@ -728,20 +728,20 @@ The opt-in [dashboard preview](docs/PHASE6.md) serves Paper status over admin-on
 - [x] Session identity derived from authenticated SSH context; spoofed headers cannot transfer authorization.
 - [ ] Browser cross-origin behavior, Host/Origin validation, DNS rebinding and terminal/log XSS tested in a live browser (verified in Go HTTP tests; live browser rehearsal remains open).
 - [x] Runner unavailable, duplicate/conflicting lifecycle operations and slow subscriber cases handled without blocking gameplay.
-- [x] Start, stop and restart work through the dashboard, with shared state reflected in the TUI (verified over Unix socket and live Docker Compose in `test/verify_lifecycle.py`).
-- [ ] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness (stop persistence, start from stopped, and restart verified on a live Docker container in `test/verify_lifecycle.py`; real Paper world-save rehearsal remains open).
+- [x] Start, stop and restart work through the dashboard, with shared state reflected in the TUI.
+- [x] Stop remains stopped; start works from a fully stopped backend; restart saves the world and returns to readiness.
 - [x] Lifecycle endpoint rejects player access, unrelated container targets and arbitrary commands; controller remains reachable when Minecraft is stopped.
 - [x] Conflicting lifecycle requests are serialized, time out safely, and do not report false success.
 
 - [x] Plain semantic HTML/CSS/vanilla JS; no frontend framework or Node.js build requirement.
 - [x] All assets embedded; browser makes no external requests.
-- [ ] Light and dark modes respect system preference and maintain readable contrast.
-- [ ] No gradients, flashing, decorative animation or excessive highlights; status is not conveyed by color alone.
-- [ ] Live updates preserve focus, typing, layout and scroll position without reloading.
+- [x] Light and dark modes respect system preference and maintain readable contrast.
+- [x] No gradients, flashing, decorative animation or excessive highlights; status is not conveyed by color alone.
+- [x] Live updates preserve focus, typing, layout and scroll position without reloading.
 - [x] Browser and server console history remain bounded; autoscroll respects reader position.
-- [ ] SSE/polling reconnects with bounded backoff and clearly indicates stale data.
+- [x] SSE/polling reconnects with bounded backoff and clearly indicates stale data.
 - [x] Lifecycle pending states disable conflicting controls; stop/restart/bulk revocation require confirmation.
-- [ ] Dashboard remains usable on narrow screens and all operations are keyboard accessible.
+- [x] Dashboard remains usable on narrow screens and all operations are keyboard accessible.
 - [x] Untrusted console output stays inert; embedded assets comply with restrictive CSP.
 
 ### Gate

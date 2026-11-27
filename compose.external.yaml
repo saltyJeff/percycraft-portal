@@ -30,6 +30,7 @@ services:
     image: itzg/minecraft-server:java25@sha256:11a4faa1439bc782c062e7bb882d2c8ce89ae7b5dbdd503bbfad82ac16d976c0
     network_mode: service:percycraft
     restart: unless-stopped
+    stop_signal: SIGTERM
     stop_grace_period: 90s
     environment:
       EULA: ${MINECRAFT_EULA:?Set MINECRAFT_EULA=TRUE only if you accept the Minecraft EULA}
@@ -45,6 +46,7 @@ services:
       ENABLE_JMX: 'FALSE'
       WEBSOCKET_CONSOLE: 'FALSE'
       ENABLE_AUTOPAUSE: 'FALSE'
+      STOP_DURATION: '60'
       UID: ${MINECRAFT_UID:-1000}
       GID: ${MINECRAFT_GID:-1000}
       MEMORY: ${MINECRAFT_MEMORY:-1G}
