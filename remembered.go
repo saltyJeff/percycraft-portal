@@ -55,7 +55,7 @@ func authPeriod(value string) (time.Duration, error) {
 	return 0, errors.New("AUTH_REFRESH_PERIOD must be 0, never, or a duration of at least one second such as 30d")
 }
 
-func openRemembered(path string, hash []byte, period time.Duration) (*rememberedAuth, error) {
+func openRemembered(path string, hash []byte, period time.Duration) (auth *rememberedAuth, err error) {
 	if info, err := os.Lstat(path); err == nil {
 		if !info.Mode().IsRegular() || info.Size() > maxRememberedBytes || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
 			return nil, errors.New("invalid authorization database type, permissions, or size")
@@ -63,7 +63,16 @@ func openRemembered(path string, hash []byte, period time.Duration) (*remembered
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	var db *bolt.DB
+	defer func() {
+		if recover() != nil {
+			if db != nil {
+				_ = db.Close()
+			}
+			auth, err = nil, errors.New("corrupt authorization database")
+		}
+	}()
+	db, err = bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {
 		return nil, err
 	}

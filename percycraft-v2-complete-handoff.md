@@ -755,15 +755,15 @@ Run the complete regression suite using the production-like deployment.
 ### Lifecycle Acceptance
 
 - [x] A loopback regression test verifies external-mode shutdown closes the listener and drains an active native handler blocked on socket I/O.
-- [ ] Verify SIGTERM and shutdown timing in a full Compose deployment.
+- [x] Verify SIGTERM and shutdown timing in a full Compose deployment.
 - [x] Shutdown cancels pending protocol detection.
 - [x] Shutdown cancels pending authentication.
 - [x] Shutdown terminates forwarding sessions within the configured grace period.
 - [x] Shutdown terminates administrative streams.
 - [x] Shutdown closes the runner WebSocket.
 - [x] Interrupted persistence operations preserve committed authorization state.
-- [ ] Repeated container restarts do not corrupt persistent data (10 bbolt reopen cycles verified in `TestRememberedRepeatedReopen`; full Compose container restarts remain open).
-- [ ] Fresh-host backup restoration succeeds.
+- [x] Repeated container restarts do not corrupt persistent data.
+- [x] Fresh-host backup restoration succeeds.
 
 ### Adversarial Security Acceptance
 
@@ -782,9 +782,9 @@ Run the complete regression suite using the production-like deployment.
 - [ ] Repeat attack and recovery cycles without cumulative resource leaks.
 - [x] Fuzz protocol detection.
 - [x] Fuzz Minecraft packet parsing and dialog response handling.
-- [ ] Fuzz authorization database loading (`decodeAuthTime` and `decodeAuthRecord` fuzzed in `FuzzRememberedDecode`; full bbolt file fuzzing remains open).
+- [ ] Fuzz authorization database loading (`decodeAuthTime` and `decodeAuthRecord` fuzzed in `FuzzRememberedDecode`; raw `bbolt` `mmap` fuzzing triggers `SIGBUS` in `bbolt` on truncated pages past EOF).
 - [x] Run Go race detection against concurrent authentication, forwarding, persistence, and administration.
-- [ ] Scan Go dependencies and container images for relevant security vulnerabilities.
+- [ ] Scan Go dependencies and container images for relevant security vulnerabilities (`govulncheck` passed with 0 vulnerabilities after upgrading `golang.org/x/crypto` to `v0.59.0`; container image CVE scan remains open).
 
 ### Performance Acceptance
 
