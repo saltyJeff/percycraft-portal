@@ -847,7 +847,7 @@ Both protocols operate through one public listener while preserving SSH compatib
 
 ## Phase 4 — Native Minecraft Authentication
 
-The [opt-in native login preview](PHASE4.md) extends the Phase 0 prototype. A signed-in Prism vanilla client verified protocol 777 login, wrong-password rejection, breaking a block, and inventory persistence on reconnect. Account skin forwarding is missing; other gameplay checks remain open.
+The [opt-in native login preview](PHASE4.md) extends the Phase 0 prototype. A signed-in Prism vanilla client verified protocol 777 login, wrong-password rejection, breaking a block, and inventory persistence on reconnect. The fixture verifies delivery of the joining player's signed skin property; signed-in vanilla rendering and other gameplay checks remain open.
 
 ### Functional Acceptance
 

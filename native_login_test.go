@@ -59,7 +59,7 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 				}
 				next = nativePaperHandoff(os.Getenv("PHASE4_PAPER_ADDRESS"))
 			} else {
-				next = func(net.Conn, *bufio.Reader, io.Writer, string, [16]byte, raw) error {
+				next = func(net.Conn, *bufio.Reader, io.Writer, string, [16]byte, raw, nativeSkin) error {
 					backendCalled = true
 					return nil
 				}
@@ -71,12 +71,12 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				defer s.Close()
-				done <- nativeLogin(s, bufio.NewReader(s), externalProtocol, key, hash, func(_ context.Context, name, hash string) ([16]byte, error) {
+				done <- nativeLogin(s, bufio.NewReader(s), externalProtocol, key, hash, func(_ context.Context, name, hash string) (verifiedProfile, error) {
 					pub, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 					if name != "Phase0Player" || hash != serverHash(secret, pub) || !tc.accountOK {
-						return [16]byte{}, loginFailure
+						return verifiedProfile{}, loginFailure
 					}
-					return [16]byte{1}, nil
+					return verifiedProfile{id: [16]byte{1}, skin: nativeSkin{"fixture-texture", "fixture-signature"}}, nil
 				}, next, make(chan struct{}, 1), func() bool { return true })
 			}()
 			write := func(err error) {
@@ -165,7 +165,7 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 				if err != nil || id != int(packetid.ClientboundConfigurationClearDialog) {
 					t.Fatalf("expected clear dialog, got %d, %v", id, err)
 				}
-				waitForPaperPlay(t, in, out)
+				waitForPaperPlay(t, in, out, true)
 				_ = c.Close()
 				<-done
 				return
@@ -217,7 +217,7 @@ func FuzzNativeFrame(f *testing.F) {
 	})
 }
 
-func waitForPaperPlay(t *testing.T, r *bufio.Reader, out io.Writer) {
+func waitForPaperPlay(t *testing.T, r *bufio.Reader, out io.Writer, wantSkin bool) {
 	t.Helper()
 	write := func(err error) {
 		t.Helper()
@@ -245,12 +245,20 @@ func waitForPaperPlay(t *testing.T, r *bufio.Reader, out io.Writer) {
 			if err != nil || id != int(packetid.ClientboundPlayLogin) {
 				t.Fatalf("expected first play login, got id=%d, err=%v", id, err)
 			}
+			sawSkin := false
 			for j := 0; j < 256; j++ {
-				id, _, err := readPacket(r, 2<<20)
+				id, payload, err := readPacket(r, 2<<20)
 				if err != nil {
 					t.Fatalf("read play data: %v", err)
 				}
+				if id == int(packetid.ClientboundPlayPlayerInfoUpdate) {
+					data, _ := io.ReadAll(payload)
+					sawSkin = sawSkin || bytes.Contains(data, []byte("fixture-signature"))
+				}
 				if id == int(packetid.ClientboundPlayLevelChunkWithLight) {
+					if wantSkin && !sawSkin {
+						t.Fatal("own profile update had no skin property")
+					}
 					t.Logf("Paper entered play after %d registry packets and streamed a chunk", registries)
 					return
 				}

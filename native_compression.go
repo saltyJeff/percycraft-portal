@@ -66,31 +66,37 @@ func writeCompressedNative(w io.Writer, data []byte, threshold int, zw *zlib.Wri
 	return sendStatusFrame(w, buf.Bytes())
 }
 
-func bridgeNativeCompression(out io.Writer, in *bufio.Reader, back *replayConn, threshold int, done chan<- error) {
-	go func() {
-		var buf bytes.Buffer
-		zw, _ := zlib.NewWriterLevel(io.Discard, zlib.BestSpeed)
-		for {
-			data, err := statusFrame(in, 1<<20)
-			if err == nil {
-				err = writeCompressedNative(back, data, threshold, zw, &buf)
-			}
-			if err != nil {
-				done <- err
-				return
-			}
+func compressNativeUpstream(back io.Writer, in *bufio.Reader, threshold int) error {
+	var buf bytes.Buffer
+	zw, _ := zlib.NewWriterLevel(io.Discard, zlib.BestSpeed)
+	for {
+		data, err := statusFrame(in, 1<<20)
+		if err != nil {
+			return err
 		}
-	}()
-	go func() {
-		for {
-			data, err := readCompressedNative(back.reader, threshold, nativeFrameLimit)
-			if err == nil {
-				err = sendStatusFrame(out, data)
-			}
-			if err != nil {
-				done <- err
-				return
-			}
+		if err := writeCompressedNative(back, data, threshold, zw, &buf); err != nil {
+			return err
 		}
-	}()
+	}
+}
+
+func relayNativeDownstream(out io.Writer, in *bufio.Reader, threshold int, transform func([]byte) []byte) error {
+	for {
+		var data []byte
+		var err error
+		if threshold >= 0 {
+			data, err = readCompressedNative(in, threshold, nativeFrameLimit)
+		} else {
+			data, err = statusFrame(in, nativeFrameLimit)
+		}
+		if err != nil {
+			return err
+		}
+		if transform != nil {
+			data = transform(data)
+		}
+		if err := sendStatusFrame(out, data); err != nil {
+			return err
+		}
+	}
 }

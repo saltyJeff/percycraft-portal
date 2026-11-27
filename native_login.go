@@ -38,7 +38,12 @@ import (
 var validName = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
 var loginFailure = errors.New("login not verified")
 
-type verifier func(context.Context, string, string) ([16]byte, error)
+type nativeSkin struct{ Value, Signature string }
+type verifiedProfile struct {
+	id   [16]byte
+	skin nativeSkin
+}
+type verifier func(context.Context, string, string) (verifiedProfile, error)
 
 // Java's signed BigInteger rendering, required by the Minecraft session protocol.
 func serverHash(secret, public []byte) string {
@@ -55,33 +60,42 @@ func serverHash(secret, public []byte) string {
 
 var accountHTTP = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func verifyAccount(ctx context.Context, name, hash string) ([16]byte, error) {
-	var uuid [16]byte
+func verifyAccount(ctx context.Context, name, hash string) (verifiedProfile, error) {
 	q := url.Values{"username": {name}, "serverId": {hash}}
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://sessionserver.mojang.com/session/minecraft/hasJoined?"+q.Encode(), nil)
 	if err != nil {
-		return uuid, loginFailure
+		return verifiedProfile{}, loginFailure
 	}
 	resp, err := accountHTTP.Do(req)
 	if err != nil {
-		return uuid, loginFailure
+		return verifiedProfile{}, loginFailure
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return uuid, loginFailure
+		return verifiedProfile{}, loginFailure
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10+1))
 	if err != nil || len(body) > 16<<10 {
-		return uuid, loginFailure
+		return verifiedProfile{}, loginFailure
 	}
-	var profile struct{ Name, ID string }
+	var profile struct {
+		Name, ID   string
+		Properties []struct{ Name, Value, Signature string }
+	}
 	if json.Unmarshal(body, &profile) != nil || !strings.EqualFold(profile.Name, name) || len(profile.ID) != 32 {
-		return uuid, loginFailure
+		return verifiedProfile{}, loginFailure
 	}
-	if _, err := hex.Decode(uuid[:], []byte(profile.ID)); err != nil || uuid == [16]byte{} {
-		return [16]byte{}, loginFailure
+	var account verifiedProfile
+	if _, err := hex.Decode(account.id[:], []byte(profile.ID)); err != nil || account.id == [16]byte{} {
+		return verifiedProfile{}, loginFailure
 	}
-	return uuid, nil
+	for _, prop := range profile.Properties {
+		if prop.Name == "textures" && len(prop.Value) > 0 && len(prop.Value) <= 8192 && len(prop.Signature) > 0 && len(prop.Signature) <= 1024 {
+			account.skin = nativeSkin{prop.Value, prop.Signature}
+			break
+		}
+	}
+	return account, nil
 }
 
 func nbtBytes(value any) (raw, error) {
@@ -101,7 +115,7 @@ func dialog(action string) (raw, error) {
 	})
 }
 
-type handoff func(net.Conn, *bufio.Reader, io.Writer, string, [16]byte, raw) error
+type handoff func(net.Conn, *bufio.Reader, io.Writer, string, [16]byte, raw, nativeSkin) error
 
 func nativeDisconnect(c net.Conn, out io.Writer, message string) error {
 	if err := c.SetWriteDeadline(time.Now().Add(time.Second)); err != nil {
@@ -192,19 +206,19 @@ func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKe
 	in := bufio.NewReaderSize(cipher.StreamReader{S: CFB8.NewCFB8Decrypt(block, secret[:]), R: r}, 1024)
 	out := &cipher.StreamWriter{S: CFB8.NewCFB8Encrypt(block, secret[:]), W: c}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	uuid, err := verify(ctx, string(name), serverHash(secret[:], pub))
+	account, err := verify(ctx, string(name), serverHash(secret[:], pub))
 	cancel()
 	clear(secret[:])
-	if err != nil || uuid == [16]byte{} {
+	if err != nil || account.id == [16]byte{} {
 		return loginFailure
 	}
 	// Auth is keyed by the verified account, but a Paper-backed client needs the
 	// offline identity Paper will present in play. Never use it for verification.
-	frontendID := uuid
+	frontendID := account.id
 	if next != nil {
 		frontendID = offlineUUID(string(name))
 	}
-	if err := send(out, packetid.ClientboundLoginLoginFinished, raw(frontendID[:]), pk.String(name), pk.VarInt(0), raw(sessionID[:])); err != nil {
+	if err := send(out, packetid.ClientboundLoginLoginFinished, raw(frontendID[:]), pk.String(name), account.skin.properties(), raw(sessionID[:])); err != nil {
 		return err
 	}
 	id, payload, err = readPacket(in, 128)
@@ -245,7 +259,7 @@ func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKe
 			clear(submitted)
 			if accepted && next != nil {
 				release()
-				return next(c, in, out, string(name), frontendID, settings)
+				return next(c, in, out, string(name), frontendID, settings, account.skin)
 			}
 			return nativeDisconnect(c, out, "Percycraft: password rejected or login busy.")
 		default:

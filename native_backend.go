@@ -33,11 +33,11 @@ func configureNative(status *externalStatus, hash []byte) error {
 	slots := make(chan struct{}, 4)
 	gameplay := make(chan struct{}, 12)
 	paper := nativePaperHandoff(status.backend)
-	join := func(c net.Conn, in *bufio.Reader, out io.Writer, name string, id [16]byte, settings raw) error {
+	join := func(c net.Conn, in *bufio.Reader, out io.Writer, name string, id [16]byte, settings raw, skin nativeSkin) error {
 		select {
 		case gameplay <- struct{}{}:
 			defer func() { <-gameplay }()
-			return paper(c, in, out, name, id, settings)
+			return paper(c, in, out, name, id, settings, skin)
 		default:
 			return nativeDisconnect(c, out, "Native gameplay is at capacity.")
 		}
@@ -66,7 +66,7 @@ func configureNative(status *externalStatus, hash []byte) error {
 }
 
 func nativePaperHandoff(address string) handoff {
-	return func(front net.Conn, in *bufio.Reader, out io.Writer, name string, expectedID [16]byte, settings raw) error {
+	return func(front net.Conn, in *bufio.Reader, out io.Writer, name string, expectedID [16]byte, settings raw, skin nativeSkin) error {
 		back, err := dialNativePaper(address, name, expectedID, settings)
 		if err != nil {
 			_ = nativeDisconnect(front, out, "Paper is unavailable or not configured for native login.")
@@ -86,10 +86,15 @@ func nativePaperHandoff(address string) handoff {
 			return err
 		}
 		done := make(chan error, 2)
+		transform := nativeSkinTransform(expectedID, skin)
 		if back.threshold >= 0 {
-			bridgeNativeCompression(out, in, &back.replayConn, back.threshold, done)
+			go func() { done <- compressNativeUpstream(back, in, back.threshold) }()
 		} else {
 			go func() { _, e := io.Copy(back, in); done <- e }()
+		}
+		if back.threshold >= 0 || transform != nil {
+			go func() { done <- relayNativeDownstream(out, back.reader, back.threshold, transform) }()
+		} else {
 			go func() { _, e := io.Copy(out, back); done <- e }()
 		}
 		err = <-done
