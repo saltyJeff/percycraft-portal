@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -214,7 +215,7 @@ func StartSSHServer(cfg *Config, serverPath string) error {
 	if !filepath.IsAbs(privKeyPath) {
 		privKeyPath = filepath.Join(serverPath, privKeyPath)
 	}
-	return serveSSH(":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil, nil, nil)
+	return serveSSH(context.Background(), ":"+port, "", privKeyPath, cfg.PlayerPassword, cfg.AdminPassword, nil, nil, nil)
 }
 
 func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*ssh.ServerConfig, error) {
@@ -280,7 +281,7 @@ func newSSHConfig(privKeyPath, playerPasswordHash, adminPasswordHash string) (*s
 	return config, nil
 }
 
-func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole, status *externalStatus, lifecycle *lifecycleClient) error {
+func serveSSH(ctx context.Context, address, backend, keyPath, playerHash, adminHash string, runner *runnerConsole, status *externalStatus, lifecycle *lifecycleClient) error {
 	config, err := newSSHConfig(keyPath, playerHash, adminHash)
 	if err != nil {
 		return err
@@ -306,11 +307,23 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 	defer listener.Close()
 	logger := slog.With("module", "ssh-server")
 	logger.Info("SSH server listening", "address", address)
+	return serveSSHListener(ctx, listener, config, backend, runner, status, lifecycle)
+}
+
+func serveSSHListener(ctx context.Context, listener net.Listener, config *ssh.ServerConfig, backend string, runner *runnerConsole, status *externalStatus, lifecycle *lifecycleClient) error {
+	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stop()
+	var active sync.WaitGroup
+	defer active.Wait()
+	logger := slog.With("module", "ssh-server")
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 	connections := make(chan struct{}, 64)
 	for {
 		nConn, err := listener.Accept()
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			logger.Error("failed to accept incoming connection", "error", err)
 			time.Sleep(100 * time.Millisecond)
 			continue
@@ -322,9 +335,12 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 		}
 		select {
 		case connections <- struct{}{}:
-			go func() {
+			active.Go(func() {
 				defer func() { <-connections }()
 				defer nConn.Close()
+				stop := context.AfterFunc(ctx, func() { _ = nConn.Close() })
+				defer stop()
+				var conn net.Conn = nConn
 				if status != nil {
 					r := bufio.NewReaderSize(nConn, 512)
 					isSSH, err := detectExternal(nConn, r)
@@ -338,15 +354,15 @@ func serveSSH(address, backend, keyPath, playerHash, adminHash string, runner *r
 					if nConn.SetReadDeadline(time.Time{}) != nil {
 						return
 					}
-					nConn = replayConn{Conn: nConn, reader: r}
+					conn = replayConn{Conn: nConn, reader: r}
 				}
 				var remembered *rememberedAuth
 				var dash *dashboard
 				if status != nil {
 					remembered, dash = status.remembered, status.dashboard
 				}
-				handleSSHConnection(nConn, config, port, backend, runner, lifecycle, remembered, dash)
-			}()
+				handleSSHConnection(conn, config, port, backend, runner, lifecycle, remembered, dash)
+			})
 		default:
 			_ = nConn.Close()
 		}

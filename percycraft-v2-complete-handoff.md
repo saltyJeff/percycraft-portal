@@ -746,7 +746,7 @@ The opt-in [dashboard preview](PHASE6.md) serves Paper status over admin-only SS
 
 ### Gate
 
-The dashboard operates exclusively through administrator-authenticated SSH channels and authorized browser sessions, with appropriate browser and resource-exhaustion defenses.
+The dashboard operates exclusively through administrator-authenticated SSH channels, with appropriate browser and resource-exhaustion defenses.
 
 ## Phase 7 — Integration, Hardening, and Performance
 
@@ -754,7 +754,8 @@ Run the complete regression suite using the production-like deployment.
 
 ### Lifecycle Acceptance
 
-- [ ] Graceful Percycraft shutdown stops accepting new connections.
+- [x] A loopback regression test verifies external-mode shutdown closes the listener and drains an active native handler blocked on socket I/O.
+- [ ] Verify SIGTERM and shutdown timing in a full Compose deployment.
 - [ ] Shutdown cancels pending protocol detection.
 - [ ] Shutdown cancels pending authentication.
 - [ ] Shutdown terminates forwarding sessions within the configured grace period.

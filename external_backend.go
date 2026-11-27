@@ -10,11 +10,13 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -142,6 +144,8 @@ func ensureExternalHostKey(path string) error {
 }
 
 func runExternalBackend() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	c, err := loadExternalConfig()
 	if err != nil {
 		return err
@@ -154,9 +158,9 @@ func runExternalBackend() error {
 		return err
 	}
 	if runner != nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		go runner.run(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); runner.run(ctx) }()
+		defer func() { stop(); <-done }()
 	}
 	motd := os.Getenv("MOTD")
 	if motd == "" {
@@ -169,8 +173,6 @@ func runExternalBackend() error {
 	switch os.Getenv("ADMIN_DASHBOARD") {
 	case "", "false":
 	case "true":
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
 		status.dashboard = newDashboard(ctx, status)
 	default:
 		return errors.New("ADMIN_DASHBOARD must be true or false")
@@ -188,14 +190,14 @@ func runExternalBackend() error {
 		}
 		defer status.remembered.db.Close()
 	}
-	if err := configureNative(status, []byte(c.playerHash)); err != nil {
+	if err := configureNative(ctx, status, []byte(c.playerHash)); err != nil {
 		return err
 	}
 	lifecycle, err := loadLifecycleClient()
 	if err != nil {
 		return err
 	}
-	return serveSSH(c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
+	return serveSSH(ctx, c.listen, c.backend, c.keyPath, c.playerHash, c.adminHash, runner, status, lifecycle)
 }
 
 func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend string, role Role, runner *runnerConsole, lifecycle *lifecycleClient, remembered *rememberedAuth) {

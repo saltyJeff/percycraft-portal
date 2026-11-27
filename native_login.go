@@ -136,7 +136,7 @@ func offlineUUID(name string) [16]byte {
 	return id
 }
 
-func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff, loginSlot chan struct{}, allowPassword func() bool, remembered *rememberedAuth) error {
+func nativeLogin(ctx context.Context, c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKey, hash []byte, verify verifier, next handoff, loginSlot chan struct{}, allowPassword func() bool, remembered *rememberedAuth) error {
 	if protocol != version.ProtocolVersion {
 		reason := fmt.Sprintf(`{"text":"Unsupported Minecraft protocol: client %d, server %d."}`, protocol, version.ProtocolVersion)
 		return send(c, packetid.ClientboundLoginLoginDisconnect, pk.String(reason))
@@ -206,8 +206,8 @@ func nativeLogin(c net.Conn, r *bufio.Reader, protocol int32, key *rsa.PrivateKe
 	}
 	in := bufio.NewReaderSize(cipher.StreamReader{S: CFB8.NewCFB8Decrypt(block, secret[:]), R: r}, 1024)
 	out := &cipher.StreamWriter{S: CFB8.NewCFB8Encrypt(block, secret[:]), W: c}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	account, err := verify(ctx, string(name), serverHash(secret[:], pub))
+	verifyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	account, err := verify(verifyCtx, string(name), serverHash(secret[:], pub))
 	cancel()
 	clear(secret[:])
 	if err != nil || account.id == [16]byte{} {

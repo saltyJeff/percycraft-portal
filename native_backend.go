@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/zlib"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
@@ -18,7 +19,7 @@ import (
 	pk "github.com/mj41/go-mc26/net/packet"
 )
 
-func configureNative(status *externalStatus, hash []byte) error {
+func configureNative(ctx context.Context, status *externalStatus, hash []byte) error {
 	switch os.Getenv("NATIVE_LOGIN") {
 	case "", "false":
 		return nil
@@ -60,7 +61,7 @@ func configureNative(status *externalStatus, hash []byte) error {
 		return true
 	}
 	status.native = func(c net.Conn, r *bufio.Reader, protocol int32) {
-		_ = nativeLogin(c, r, protocol, key, hash, verifyAccount, join, slots, allow, status.remembered)
+		_ = nativeLogin(ctx, c, r, protocol, key, hash, verifyAccount, join, slots, allow, status.remembered)
 	}
 	return nil
 }

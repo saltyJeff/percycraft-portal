@@ -86,7 +86,7 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				defer s.Close()
-				done <- nativeLogin(s, bufio.NewReader(s), externalProtocol, key, hash, func(_ context.Context, name, hash string) (verifiedProfile, error) {
+				done <- nativeLogin(context.Background(), s, bufio.NewReader(s), externalProtocol, key, hash, func(_ context.Context, name, hash string) (verifiedProfile, error) {
 					pub, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 					if name != "Phase0Player" || hash != serverHash(secret, pub) || !tc.accountOK {
 						return verifiedProfile{}, loginFailure
