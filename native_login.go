@@ -42,6 +42,7 @@ var loginFailure = errors.New("login not verified")
 type nativeSkin struct{ Value, Signature string }
 type verifiedProfile struct {
 	id   [16]byte
+	name string
 	skin nativeSkin
 }
 type verifier func(context.Context, string, string) (verifiedProfile, error)
@@ -86,7 +87,7 @@ func verifyAccount(ctx context.Context, name, hash string) (verifiedProfile, err
 	if json.Unmarshal(body, &profile) != nil || !strings.EqualFold(profile.Name, name) || len(profile.ID) != 32 {
 		return verifiedProfile{}, loginFailure
 	}
-	var account verifiedProfile
+	account := verifiedProfile{name: profile.Name}
 	if _, err := hex.Decode(account.id[:], []byte(profile.ID)); err != nil || account.id == [16]byte{} {
 		return verifiedProfile{}, loginFailure
 	}
@@ -226,7 +227,12 @@ func nativeLogin(ctx context.Context, c net.Conn, r *bufio.Reader, protocol int3
 	if err != nil || id != int(packetid.ServerboundLoginLoginAcknowledged) || payload.Len() != 0 {
 		return badPacket
 	}
-	if next != nil && remembered.allows(account.id, time.Now()) {
+	if entry, ok := remembered.lookup(account.id, time.Now()); next != nil && ok {
+		if entry.Username != account.name {
+			if err := remembered.noteUsername(account.id, account.name, entry.ID); err != nil {
+				slog.Warn("Could not update remembered username", "error", err)
+			}
+		}
 		release()
 		return next(c, in, out, string(name), frontendID, nil, account.skin)
 	}
@@ -265,7 +271,7 @@ func nativeLogin(ctx context.Context, c net.Conn, r *bufio.Reader, protocol int3
 			if accepted && next != nil {
 				// A persistence failure grants no remembered access. The verified
 				// password still authorizes this connection.
-				if err := remembered.grant(account.id, time.Now()); err != nil {
+				if err := remembered.grant(account.id, account.name, time.Now()); err != nil {
 					slog.Warn("Could not remember native authorization", "error", err)
 				}
 				release()

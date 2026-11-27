@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ var authMeta = []byte("metadata-v1")
 var authAccounts = []byte("accounts-v1")
 var authGeneration = []byte("password-generation")
 var authCount = []byte("count")
+var authRecordVersion = []byte("record-version")
 var errAuthCapacity = errors.New("remembered authorization capacity reached")
 
 type rememberedAuth struct {
@@ -29,8 +31,9 @@ type rememberedAuth struct {
 	period time.Duration
 }
 type rememberedEntry struct {
-	ID string
-	At time.Time
+	ID             uint64
+	Username, UUID string
+	At             time.Time
 }
 
 func authPeriod(value string) (time.Duration, error) {
@@ -46,10 +49,10 @@ func authPeriod(value string) (time.Duration, error) {
 			return time.Duration(n) * 24 * time.Hour, nil
 		}
 	}
-	if d, err := time.ParseDuration(value); err == nil && d > 0 {
+	if d, err := time.ParseDuration(value); err == nil && d >= time.Second {
 		return d, nil
 	}
-	return 0, errors.New("AUTH_REFRESH_PERIOD must be 0, never, or a positive duration such as 30d")
+	return 0, errors.New("AUTH_REFRESH_PERIOD must be 0, never, or a duration of at least one second such as 30d")
 }
 
 func openRemembered(path string, hash []byte, period time.Duration) (*rememberedAuth, error) {
@@ -66,31 +69,43 @@ func openRemembered(path string, hash []byte, period time.Duration) (*remembered
 	}
 	sum := sha256.Sum256(hash)
 	err = db.Update(func(tx *bolt.Tx) error {
-		meta := tx.Bucket(authMeta)
-		accounts := tx.Bucket(authAccounts)
-		if meta == nil && accounts == nil && emptyAuthDB(tx) {
+		meta, accounts := tx.Bucket(authMeta), tx.Bucket(authAccounts)
+		first, _ := tx.Cursor().First()
+		if meta == nil && accounts == nil && first == nil {
 			var err error
 			if meta, err = tx.CreateBucket(authMeta); err != nil {
 				return err
 			}
-			if _, err = tx.CreateBucket(authAccounts); err != nil {
+			if accounts, err = tx.CreateBucket(authAccounts); err != nil {
 				return err
 			}
 			if err = putCount(meta, 0); err != nil {
 				return err
 			}
-			return meta.Put(authGeneration, sum[:])
+			if err = meta.Put(authGeneration, sum[:]); err != nil {
+				return err
+			}
 		}
 		if meta == nil || accounts == nil || len(meta.Get(authGeneration)) != 32 || countOf(meta) < 0 {
 			return errors.New("invalid authorization database schema")
+		}
+		version := meta.Get(authRecordVersion)
+		if version != nil && !bytes.Equal(version, []byte{2}) {
+			return errors.New("unsupported authorization record version")
 		}
 		if !bytes.Equal(meta.Get(authGeneration), sum[:]) {
 			if err := resetAuthAccounts(tx); err != nil {
 				return err
 			}
-			return meta.Put(authGeneration, sum[:])
+			if err := meta.Put(authGeneration, sum[:]); err != nil {
+				return err
+			}
+		} else if version == nil {
+			if err := migrateAuthRecords(meta, accounts); err != nil {
+				return err
+			}
 		}
-		return nil
+		return meta.Put(authRecordVersion, []byte{2})
 	})
 	if err != nil {
 		db.Close()
@@ -98,8 +113,6 @@ func openRemembered(path string, hash []byte, period time.Duration) (*remembered
 	}
 	return &rememberedAuth{db, period}, nil
 }
-
-func emptyAuthDB(tx *bolt.Tx) bool { k, _ := tx.Cursor().First(); return k == nil }
 
 func countOf(meta *bolt.Bucket) int {
 	b := meta.Get(authCount)
@@ -125,38 +138,100 @@ func resetAuthAccounts(tx *bolt.Tx) error {
 	return putCount(tx.Bucket(authMeta), 0)
 }
 func decodeAuthTime(b []byte) (time.Time, bool) {
-	if len(b) != 12 {
+	if len(b) != 8 {
 		return time.Time{}, false
 	}
-	ns := binary.BigEndian.Uint32(b[8:])
-	sec := binary.BigEndian.Uint64(b[:8])
-	if sec == 0 || sec > 253402300799 || ns >= 1e9 {
+	sec := binary.BigEndian.Uint64(b)
+	if sec == 0 || sec > 253402300799 {
 		return time.Time{}, false
 	}
-	return time.Unix(int64(sec), int64(ns)).UTC(), true
+	return time.Unix(int64(sec), 0).UTC(), true
 }
-func (a *rememberedAuth) current(b []byte, now time.Time) bool {
-	at, ok := decodeAuthTime(b)
-	return ok && !at.After(now) && (a.period < 0 || now.Sub(at) < a.period)
+func decodeAuthRecord(b []byte) (rememberedEntry, bool) {
+	if len(b) < 16 || len(b) > 32 {
+		return rememberedEntry{}, false
+	}
+	at, ok := decodeAuthTime(b[:8])
+	id := binary.BigEndian.Uint64(b[8:16])
+	name := string(b[16:])
+	return rememberedEntry{ID: id, Username: name, At: at}, ok && id != 0 && (name == "" || validName.MatchString(name))
+}
+func migrateAuthRecords(meta, accounts *bolt.Bucket) error {
+	var keys [][16]byte
+	if err := accounts.ForEach(func(k, v []byte) error {
+		if len(k) != 16 || len(keys) >= maxRemembered {
+			return errors.New("invalid legacy authorization key")
+		}
+		if len(v) != 12 || binary.BigEndian.Uint32(v[8:]) >= 1e9 {
+			return errors.New("invalid legacy authorization timestamp")
+		}
+		if _, ok := decodeAuthTime(v[:8]); !ok {
+			return errors.New("invalid legacy authorization timestamp")
+		}
+		keys = append(keys, [16]byte(k))
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(keys) != countOf(meta) {
+		return errors.New("invalid legacy authorization count")
+	}
+	for _, k := range keys {
+		id, err := nextAuthID(meta)
+		if err != nil {
+			return err
+		}
+		if err = accounts.Put(k[:], binary.BigEndian.AppendUint64(bytes.Clone(accounts.Get(k[:])[:8]), id)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func nextAuthID(meta *bolt.Bucket) (uint64, error) {
+	id, err := meta.NextSequence()
+	if err == nil && id == 0 {
+		err = errors.New("authorization ID exhausted")
+	}
+	return id, err
+}
+func (a *rememberedAuth) lookup(id [16]byte, now time.Time) (rememberedEntry, bool) {
+	if a == nil || a.period == 0 || id == [16]byte{} {
+		return rememberedEntry{}, false
+	}
+	var entry rememberedEntry
+	var ok bool
+	err := a.db.View(func(tx *bolt.Tx) error { entry, ok = decodeAuthRecord(tx.Bucket(authAccounts).Get(id[:])); return nil })
+	return entry, err == nil && ok && !entry.At.After(now) && (a.period < 0 || now.Sub(entry.At) < a.period)
 }
 func (a *rememberedAuth) allows(id [16]byte, now time.Time) bool {
-	if a == nil || a.period == 0 || id == [16]byte{} {
-		return false
-	}
-	allowed := false
-	err := a.db.View(func(tx *bolt.Tx) error { allowed = a.current(tx.Bucket(authAccounts).Get(id[:]), now); return nil })
-	return err == nil && allowed
+	_, ok := a.lookup(id, now)
+	return ok
 }
-func (a *rememberedAuth) grant(id [16]byte, now time.Time) error {
+func (a *rememberedAuth) noteUsername(id [16]byte, name string, expected uint64) error {
+	if !validName.MatchString(name) {
+		return errors.New("invalid verified username")
+	}
+	return a.db.Update(func(tx *bolt.Tx) error {
+		users := tx.Bucket(authAccounts)
+		b := users.Get(id[:])
+		entry, ok := decodeAuthRecord(b)
+		if !ok || entry.ID != expected || entry.Username == name {
+			return nil
+		}
+		return users.Put(id[:], append(bytes.Clone(b[:16]), name...))
+	})
+}
+func (a *rememberedAuth) grant(id [16]byte, username string, now time.Time) error {
 	if a == nil || a.period == 0 {
 		return nil
 	}
-	if id == [16]byte{} || now.Unix() <= 0 || now.Year() > 9999 {
+	if id == [16]byte{} || !validName.MatchString(username) || now.Unix() <= 0 || now.Year() > 9999 {
 		return errors.New("invalid verified identity or timestamp")
 	}
 	return a.db.Update(func(tx *bolt.Tx) error {
 		users, meta := tx.Bucket(authAccounts), tx.Bucket(authMeta)
-		if users.Get(id[:]) == nil {
+		var number uint64
+		if previous := users.Get(id[:]); previous == nil {
 			n := countOf(meta)
 			if n < 0 {
 				return errors.New("invalid authorization count")
@@ -167,75 +242,77 @@ func (a *rememberedAuth) grant(id [16]byte, now time.Time) error {
 			if err := putCount(meta, n+1); err != nil {
 				return err
 			}
+			var err error
+			number, err = nextAuthID(meta)
+			if err != nil {
+				return err
+			}
+		} else {
+			entry, ok := decodeAuthRecord(previous)
+			if !ok {
+				return errors.New("invalid authorization record")
+			}
+			number = entry.ID
 		}
 		b := binary.BigEndian.AppendUint64(nil, uint64(now.Unix()))
-		b = binary.BigEndian.AppendUint32(b, uint32(now.Nanosecond()))
-		return users.Put(id[:], b)
+		b = binary.BigEndian.AppendUint64(b, number)
+		return users.Put(id[:], append(b, username...))
 	})
-}
-func authID(text string) ([16]byte, error) {
-	var id [16]byte
-	if len(text) != 32 {
-		return id, errors.New("account ID must be 32 hexadecimal digits")
-	}
-	_, err := hex.Decode(id[:], []byte(text))
-	if err != nil || id == [16]byte{} {
-		return id, errors.New("invalid account ID")
-	}
-	return id, nil
 }
 func (a *rememberedAuth) revoke(text string) error {
 	if text == "" {
 		return a.db.Update(resetAuthAccounts)
 	}
-	id, err := authID(text)
-	if err != nil {
-		return err
-	}
 	return a.db.Update(func(tx *bolt.Tx) error {
 		users, meta := tx.Bucket(authAccounts), tx.Bucket(authMeta)
-		if users.Get(id[:]) == nil {
+		var key []byte
+		if len(text) == 32 {
+			id, err := hex.DecodeString(text)
+			if err != nil {
+				return errors.New("invalid account UUID")
+			}
+			key = id
+		} else {
+			id, err := strconv.ParseUint(text, 10, 64)
+			if err != nil || id == 0 {
+				return errors.New("provide a numeric account ID or UUID")
+			}
+			c := users.Cursor()
+			for k, v := c.First(); k != nil; k, v = c.Next() {
+				if entry, ok := decodeAuthRecord(v); ok && entry.ID == id {
+					key = bytes.Clone(k)
+					break
+				}
+			}
+		}
+		if key == nil || users.Get(key) == nil {
 			return nil
 		}
 		n := countOf(meta)
 		if n <= 0 {
 			return errors.New("invalid authorization count")
 		}
-		if err := users.Delete(id[:]); err != nil {
+		if err := users.Delete(key); err != nil {
 			return err
 		}
 		return putCount(meta, n-1)
 	})
 }
-func (a *rememberedAuth) list(after string) (entries []rememberedEntry, more bool, err error) {
-	var id [16]byte
-	if after != "" {
-		id, err = authID(after)
-		if err != nil {
-			return nil, false, err
-		}
-	}
+func (a *rememberedAuth) list() (entries []rememberedEntry, err error) {
 	err = a.db.View(func(tx *bolt.Tx) error {
-		c := tx.Bucket(authAccounts).Cursor()
-		k, v := c.First()
-		if after != "" {
-			k, v = c.Seek(id[:])
-			if bytes.Equal(k, id[:]) {
-				k, v = c.Next()
-			}
-		}
-		for ; k != nil; k, v = c.Next() {
-			if len(entries) == 20 {
-				more = true
-				break
-			}
-			at, ok := decodeAuthTime(v)
-			if !ok || len(k) != 16 {
+		return tx.Bucket(authAccounts).ForEach(func(k, v []byte) error {
+			entry, ok := decodeAuthRecord(v)
+			if !ok || len(k) != 16 || len(entries) >= maxRemembered {
 				return errors.New("invalid authorization record")
 			}
-			entries = append(entries, rememberedEntry{hex.EncodeToString(k), at})
-		}
-		return nil
+			entry.UUID = hex.EncodeToString(k)
+			entries = append(entries, entry)
+			return nil
+		})
 	})
-	return
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	return entries, nil
 }

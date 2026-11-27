@@ -258,7 +258,7 @@ func handleExternalSession(ch ssh.Channel, requests <-chan *ssh.Request, backend
 						fmt.Fprintln(t, "Lifecycle: start, stop, restart.")
 					}
 					if role == RoleAdmin && remembered != nil {
-						fmt.Fprintln(t, "Remembered login: auth-list [after-id], auth-revoke <id>, auth-revoke-all confirm.")
+						fmt.Fprintln(t, "Remembered login: auth-list, auth-revoke <id>, auth-revoke-all confirm.")
 					}
 				case "auth-list", "auth-revoke", "auth-revoke-all":
 					if role != RoleAdmin || remembered == nil {

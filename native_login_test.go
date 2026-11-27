@@ -72,10 +72,10 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer remembered.db.Close()
-			timestamp := time.Now().Add(-time.Minute).UTC()
+			timestamp := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
 			skipDialog := strings.HasPrefix(tc.name, "remembered")
 			if skipDialog || !tc.accountOK {
-				if err := remembered.grant([16]byte{1}, timestamp); err != nil {
+				if err := remembered.grant([16]byte{1}, "OldName", timestamp); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -91,7 +91,7 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 					if name != "Phase0Player" || hash != serverHash(secret, pub) || !tc.accountOK {
 						return verifiedProfile{}, loginFailure
 					}
-					return verifiedProfile{id: [16]byte{1}, skin: nativeSkin{"fixture-texture", "fixture-signature"}}, nil
+					return verifiedProfile{id: [16]byte{1}, name: name, skin: nativeSkin{"fixture-texture", "fixture-signature"}}, nil
 				}, next, make(chan struct{}, 1), func() bool { return true }, remembered)
 			}()
 			write := func(err error) {
@@ -161,8 +161,8 @@ func TestNativeEncryptedDialogExchange(t *testing.T) {
 				} else if !errors.Is(err, io.EOF) || <-done != nil || !backendCalled {
 					t.Fatal("remembered account did not skip dialog")
 				}
-				entries, _, err := remembered.list("")
-				if err != nil || len(entries) != 1 || !entries[0].At.Equal(timestamp) {
+				entries, err := remembered.list()
+				if err != nil || len(entries) != 1 || !entries[0].At.Equal(timestamp) || entries[0].Username != "Phase0Player" {
 					t.Fatal("remembered login changed timestamp")
 				}
 				return
