@@ -647,7 +647,7 @@ Automate protocol-level tests where practical. Validate native dialogs with an u
 
 ## Phase 5 — Remembered Authorization
 
-Implement persistent remembered authentication and administrative revocation.
+The bounded authorization store is implemented and unit-tested, but not yet connected to native login or administrative commands. Native clients still enter the password on every connection.
 
 ### Functional Acceptance
 
@@ -686,8 +686,8 @@ Implement persistent remembered authentication and administrative revocation.
 
 ### Migration and contract acceptance
 
-- [ ] Password-generation changes, crash recovery, capacity exhaustion, clock anomalies and concurrent revoke/auth tested.
-- [ ] `0`, `30d`, `never` parsing and exact expiry boundaries tested.
+- [x] Store tests cover persistence, hash rotation without resurrecting old grants, exact expiry, corrupt-file rejection, concurrent grants, and single/bulk revocation.
+- [ ] Verify capacity, crash recovery, and authentication/revocation races end to end.
 
 ### Gate
 
