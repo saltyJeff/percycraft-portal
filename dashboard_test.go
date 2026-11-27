@@ -21,7 +21,7 @@ func TestDashboardSSHAuthorization(t *testing.T) {
 	defer cancel()
 	status := &externalStatus{current: publicStatus{}, reachable: true, expires: time.Now().Add(time.Hour)}
 	status.current.Players.Online = 3
-	d := newDashboard(ctx, status, nil, nil)
+	d := newDashboard(ctx, status, nil, nil, nil)
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)

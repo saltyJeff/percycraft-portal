@@ -193,7 +193,7 @@ func runExternalBackend() error {
 	switch os.Getenv("ADMIN_DASHBOARD") {
 	case "", "false":
 	case "true":
-		status.dashboard = newDashboard(ctx, status, runner, status.remembered)
+		status.dashboard = newDashboard(ctx, status, runner, status.remembered, lifecycle)
 	default:
 		return errors.New("ADMIN_DASHBOARD must be true or false")
 	}

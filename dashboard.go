@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -17,13 +18,16 @@ const dashboardHost = "127.0.0.1:8080"
 const dashboardLocalhost = "localhost:8080"
 
 type dashboard struct {
-	connections chan net.Conn
-	slots       chan struct{}
-	done        chan struct{}
-	closeOnce   sync.Once
-	status      *externalStatus
-	runner      *runnerConsole
-	remembered  *rememberedAuth
+	connections     chan net.Conn
+	slots           chan struct{}
+	done            chan struct{}
+	closeOnce       sync.Once
+	status          *externalStatus
+	runner          *runnerConsole
+	remembered      *rememberedAuth
+	lifecycle       *lifecycleClient
+	lifecycleBusy   atomic.Bool
+	lifecycleResult atomic.Pointer[string]
 }
 
 type dashboardAddr struct{}
@@ -47,8 +51,8 @@ type dashboardConn struct {
 	owner context.Context
 }
 
-func newDashboard(ctx context.Context, status *externalStatus, runner *runnerConsole, remembered *rememberedAuth) *dashboard {
-	d := &dashboard{connections: make(chan net.Conn), slots: make(chan struct{}, 16), done: make(chan struct{}), status: status, runner: runner, remembered: remembered}
+func newDashboard(ctx context.Context, status *externalStatus, runner *runnerConsole, remembered *rememberedAuth, lifecycle *lifecycleClient) *dashboard {
+	d := &dashboard{connections: make(chan net.Conn), slots: make(chan struct{}, 16), done: make(chan struct{}), status: status, runner: runner, remembered: remembered, lifecycle: lifecycle}
 	srv := &http.Server{Handler: d, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			return context.WithValue(ctx, dashboardContextKey{}, c.(*dashboardConn).owner)
@@ -113,13 +117,15 @@ var dashboardPage = template.Must(template.New("dashboard").Parse(`<!doctype htm
 <main><h1>Percycraft administration</h1>
 <dl><dt>Paper</dt><dd>{{if .Reachable}}Reachable{{else}}Unavailable{{end}}</dd><dt>Players</dt><dd>{{.Online}} / {{.Max}}</dd></dl><p><a href="/">Refresh status</a></p>
 {{if .Console}}<section><h2>Console</h2><p>Runner: {{if .Console.Online}}Connected{{else}}Disconnected{{end}}. A successful send does not confirm execution.</p>
-<pre>{{range .Console.Lines}}{{.}}{{"\n"}}{{end}}</pre>
+<p id="console-connection" role="status">Live console not connected.</p><pre id="console-lines">{{range .Console.Lines}}{{.}}{{"\n"}}{{end}}</pre>
 <form method="post" action="/api/console/command"><label for="command">Command</label> <input id="command" name="command" required maxlength="1024" {{if not .Console.Online}}disabled{{end}}> <button {{if not .Console.Online}}disabled{{end}}>Send</button></form></section>{{end}}
+{{if .Lifecycle}}<section><h2>Lifecycle</h2><p id="lifecycle-status" role="status">Reading lifecycle state…</p>
+<form id="lifecycle-form" method="post"><button formaction="/api/lifecycle/start" disabled>Start</button> <button formaction="/api/lifecycle/stop" disabled>Stop</button> <button formaction="/api/lifecycle/restart" disabled>Restart</button></form></section>{{end}}
 {{if .Accounts}}<section><h2>Remembered accounts</h2><p><a href="/authorizations">List or revoke accounts</a></p></section>{{end}}
-</main></html>`))
+<script src="/dashboard.js" defer></script></main></html>`))
 
 func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
@@ -160,7 +166,8 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Online, Max int
 		Console     *dashboardConsole
 		Accounts    bool
-	}{view.Reachable, view.Online, view.Max, d.consoleHistory(), d.remembered != nil}
+		Lifecycle   bool
+	}{view.Reachable, view.Online, view.Max, d.consoleHistory(), d.remembered != nil, d.lifecycle != nil}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = dashboardPage.Execute(w, page)
 }

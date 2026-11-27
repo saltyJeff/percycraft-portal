@@ -58,6 +58,19 @@ func dashboardField(w http.ResponseWriter, r *http.Request, key string) (string,
 
 func (d *dashboard) serveAdmin(w http.ResponseWriter, r *http.Request) bool {
 	switch r.Method + " " + r.URL.Path {
+	case "GET /dashboard.js":
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(dashboardJS)
+	case "GET /api/console/events":
+		d.serveConsoleEvents(w, r)
+	case "GET /api/lifecycle/status":
+		d.serveLifecycle(w, r, "status")
+	case "POST /api/lifecycle/start":
+		d.serveLifecycle(w, r, "start")
+	case "POST /api/lifecycle/stop":
+		d.serveLifecycle(w, r, "stop")
+	case "POST /api/lifecycle/restart":
+		d.serveLifecycle(w, r, "restart")
 	case "GET /api/console/history":
 		history := d.consoleHistory()
 		if history == nil {
