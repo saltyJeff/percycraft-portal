@@ -5,9 +5,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${PORTAL_BIND:-0.0.0.0}:${PORTAL_PORT:-25565}:25565"
+      - "${PORTAL_BIND:+${PORTAL_BIND}:}${PORTAL_PORT:-25565}:25565"
     environment:
-      LISTEN_ADDRESS: 0.0.0.0:25565
+      LISTEN_ADDRESS: "[::]:25565"
       MC_ADDRESS: 127.0.0.1:25566
       MOTD: ${MOTD:-A Minecraft Server}
       SSH_HOST_KEY_PATH: /data/ssh_host_key
@@ -90,6 +90,10 @@ secrets:
     file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR}/runner.password
   # lifecycle_token:
   #   file: ${PORTAL_SECRETS_DIR:?Set PORTAL_SECRETS_DIR}/lifecycle.token
+
+networks:
+  default:
+    enable_ipv6: true
 
 volumes:
   portal-data:
