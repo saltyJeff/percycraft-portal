@@ -8,6 +8,7 @@ import secrets
 import socket
 import subprocess
 import tempfile
+import time
 import unittest
 import uuid
 
@@ -84,7 +85,7 @@ class NativeComposeTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.temp = Path(temp.name)
         cls.env = dict(os.environ, PORTAL_BIND="127.0.0.1", PORTAL_PORT="0",
-                       PORTAL_SECRETS_DIR=temp.name, MINECRAFT_EULA="TRUE", MOTD=MOTD,
+                       PORTAL_SECRETS_DIR=temp.name, MINECRAFT_EULA="TRUE", MOTD="",
                        AUTH_REFRESH_PERIOD="30d")
         hasher = cls.temp / "hash.go"
         hasher.write_text(HASHER, encoding="utf-8")
@@ -109,10 +110,23 @@ class NativeComposeTests(unittest.TestCase):
             raise RuntimeError(f"fixture port must be loopback: {endpoint}")
         cls.address = (host, int(port))
 
-    def test_motd_and_counts(self):
+    def query_status(self):
         with socket.create_connection(self.address, timeout=5) as conn, conn.makefile("rb") as stream:
             conn.sendall(handshake(777, 1) + frame(b"\0"))
-            status = response(stream)
+            return response(stream)
+
+    def test_motd_and_counts_after_paper_restart(self):
+        original = self.query_status()
+        self.assertIn("A Minecraft Server", json.dumps(original["description"]))
+        self.run_cmd(*self.compose, "exec", "-T", "-u", "1000:1000", "minecraft",
+                     "mc-image-helper", "set-properties", "-p", f"motd={MOTD}", "/data/server.properties")
+        self.run_cmd(*self.compose, "restart", "minecraft")
+        deadline = time.monotonic() + 60
+        while True:
+            status = self.query_status()
+            if MOTD in json.dumps(status["description"]) or time.monotonic() >= deadline:
+                break
+            time.sleep(0.5)
         self.assertIn(MOTD, json.dumps(status["description"]))
         self.assertEqual(status["players"]["online"], 0)
         self.assertGreater(status["players"]["max"], 0)

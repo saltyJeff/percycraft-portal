@@ -51,7 +51,7 @@ services:
       VERSION: '26.3'
       PAPER_BUILD: '263'
       ONLINE_MODE: 'FALSE'
-      MOTD: ${MOTD:-A Minecraft Server}
+      MOTD: ${MOTD:-}
       SERVER_IP: 127.0.0.1
       SERVER_PORT: '25566'
       ENABLE_RCON: 'FALSE'
@@ -71,6 +71,12 @@ services:
       - /bin/sh
       - -ec
       - |
+        if [ -z "$${MOTD:-}" ]; then
+          unset MOTD
+          if [ ! -e /data/server.properties ]; then
+            export MOTD='A Minecraft Server'
+          fi
+        fi
         export WEBSOCKET_PASSWORD="$$(cat /run/secrets/runner_password)"
         test -n "$$WEBSOCKET_PASSWORD"
         exec /image/scripts/start
