@@ -92,6 +92,7 @@ func configureNative(ctx context.Context, status *externalStatus, hash []byte) e
 }
 
 func nativePaperHandoff(address string) handoff {
+	var skins nativeSkins
 	return func(front net.Conn, in *bufio.Reader, out io.Writer, name string, expectedID [16]byte, settings raw, skin nativeSkin) error {
 		back, err := dialNativePaper(address, name, expectedID, settings)
 		if err != nil {
@@ -111,18 +112,20 @@ func nativePaperHandoff(address string) handoff {
 		if err = back.SetDeadline(time.Time{}); err != nil {
 			return err
 		}
+		defer skins.register(expectedID, skin)()
 		done := make(chan error, 2)
-		transform := nativeSkinTransform(expectedID, skin)
+		transform := nativeSkinTransform(func(id [16]byte) nativeSkin {
+			if id == expectedID {
+				return skin
+			}
+			return skins.lookup(id)
+		})
 		if back.threshold >= 0 {
 			go func() { done <- compressNativeUpstream(back, in, back.threshold) }()
 		} else {
 			go func() { _, e := io.Copy(back, in); done <- e }()
 		}
-		if back.threshold >= 0 || transform != nil {
-			go func() { done <- relayNativeDownstream(out, back.reader, back.threshold, transform) }()
-		} else {
-			go func() { _, e := io.Copy(out, back); done <- e }()
-		}
+		go func() { done <- relayNativeDownstream(out, back.reader, back.threshold, transform) }()
 		err = <-done
 		_ = front.Close()
 		_ = back.Close()
