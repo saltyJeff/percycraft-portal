@@ -49,7 +49,7 @@ services:
       EULA: ${MINECRAFT_EULA:?Set MINECRAFT_EULA=TRUE only if you accept the Minecraft EULA}
       TYPE: PAPER
       VERSION: '26.3'
-      PAPER_BUILD: '263'
+      PAPER_BUILD: '273'
       ONLINE_MODE: 'FALSE'
       MOTD: ${MOTD:-}
       SERVER_IP: 127.0.0.1
@@ -64,7 +64,7 @@ services:
       STOP_DURATION: '60'
       UID: ${MINECRAFT_UID:-1000}
       GID: ${MINECRAFT_GID:-1000}
-      MEMORY: ${MINECRAFT_MEMORY:-1G}
+      MEMORY: ${MINECRAFT_MEMORY:-6G}
     secrets:
       - runner_password
     entrypoint:
@@ -82,7 +82,7 @@ services:
         exec /image/scripts/start
     volumes:
       - ${MINECRAFT_DATA_DIR:-world-data}:/data
-    mem_limit: ${MINECRAFT_MEMORY_LIMIT:-2g}
+    mem_limit: ${MINECRAFT_MEMORY_LIMIT:-8g}
     pids_limit: 256
     ulimits:
       nofile: {soft: 4096, hard: 4096}
